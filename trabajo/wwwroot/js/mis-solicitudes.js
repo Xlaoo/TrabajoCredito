@@ -11,6 +11,19 @@ function getCsrfToken() {
     return document.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
 }
 
+function escHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function esUrlImagenSegura(url) {
+    return typeof url === "string" && /^\/imagenesChat\/[a-zA-Z0-9._-]+$/.test(url.trim());
+}
+
 function marcarCambio() {
     huboCambio = true;
 }
@@ -189,13 +202,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 imagenSeleccionada = this.files[0];
                 const previewDiv = document.getElementById("nombreArchivoSeleccionado");
                 if (previewDiv) {
-                    previewDiv.innerHTML = `
-                        <div class="archivo-preview">
-                            📷 ${imagenSeleccionada.name}
-                            <button type="button" id="btnQuitarImagen">✕</button>
-                        </div>
-                    `;
-                    document.getElementById("btnQuitarImagen")?.addEventListener("click", quitarImagen);
+                    previewDiv.innerHTML = "";
+                    const wrap = document.createElement("div");
+                    wrap.className = "archivo-preview";
+                    wrap.appendChild(document.createTextNode("📷 " + imagenSeleccionada.name + " "));
+                    const btnQuitar = document.createElement("button");
+                    btnQuitar.type = "button";
+                    btnQuitar.id = "btnQuitarImagen";
+                    btnQuitar.textContent = "✕";
+                    btnQuitar.addEventListener("click", quitarImagen);
+                    wrap.appendChild(btnQuitar);
+                    previewDiv.appendChild(wrap);
                 }
             }
         });
@@ -376,8 +393,16 @@ function cancelarCambios(idSolicitud) {
 }
 
 function guardarEdicion(idSolicitud) {
-    const nuevoMonto = document.getElementById("montoInput_" + idSolicitud)?.value;
-    const nuevoPlazo = document.getElementById("plazoInput_" + idSolicitud)?.value;
+    const rawMonto = document.getElementById("montoInput_" + idSolicitud)?.value;
+    const rawPlazo = document.getElementById("plazoInput_" + idSolicitud)?.value;
+
+    const nuevoMonto = Number(rawMonto);
+    const nuevoPlazo = Number(rawPlazo);
+
+    if (!Number.isFinite(nuevoMonto) || !Number.isInteger(nuevoMonto)) {
+        alert("El monto solicitado debe ser un número entero válido.");
+        return;
+    }
 
     if (nuevoMonto < 1000) {
         alert("El monto mínimo permitido es S/ 1,000.");
@@ -386,6 +411,11 @@ function guardarEdicion(idSolicitud) {
 
     if (nuevoMonto > 50000) {
         alert("El monto máximo permitido es S/ 50,000.");
+        return;
+    }
+
+    if (nuevoMonto % 500 !== 0) {
+        alert("El monto solicitado debe avanzar en incrementos de S/ 500.");
         return;
     }
 
@@ -630,16 +660,37 @@ function mostrarDatosPago() {
 
     datos.style.display = "block";
     datos.classList.remove("oculto");
-    datos.innerHTML = `
-        <div class="pago-info">
-            <h4>Pago por ${metodo}</h4>
-            <p><b>Empresa:</b> CrediPlus Financiera</p>
-            <p><b>Referencia:</b> Devolución total del préstamo.</p>
-            <input id="codigoOperacion"
-                   type="text"
-                   maxlength="20"
-                   placeholder="Ingrese código de operación">
-        </div>`;
+    datos.innerHTML = "";
+
+    const infoDiv = document.createElement("div");
+    infoDiv.className = "pago-info";
+
+    const h4 = document.createElement("h4");
+    h4.textContent = "Pago por " + metodo;
+
+    const pEmp = document.createElement("p");
+    const bEmp = document.createElement("b");
+    bEmp.textContent = "Empresa:";
+    pEmp.appendChild(bEmp);
+    pEmp.appendChild(document.createTextNode(" CrediPlus Financiera"));
+
+    const pRef = document.createElement("p");
+    const bRef = document.createElement("b");
+    bRef.textContent = "Referencia:";
+    pRef.appendChild(bRef);
+    pRef.appendChild(document.createTextNode(" Devolución total del préstamo."));
+
+    const inputCod = document.createElement("input");
+    inputCod.id = "codigoOperacion";
+    inputCod.type = "text";
+    inputCod.maxLength = 20;
+    inputCod.placeholder = "Ingrese código de operación";
+
+    infoDiv.appendChild(h4);
+    infoDiv.appendChild(pEmp);
+    infoDiv.appendChild(pRef);
+    infoDiv.appendChild(inputCod);
+    datos.appendChild(infoDiv);
 }
 
 function verObservacionBoton(boton) {
@@ -783,6 +834,7 @@ function enviarMensaje() {
 }
 
 function verImagen(url) {
+    if (!esUrlImagenSegura(url)) return;
     Swal.fire({
         imageUrl: url,
         imageAlt: "Imagen",
@@ -793,7 +845,7 @@ function verImagen(url) {
 }
 
 function cargarMensajes(idSolicitud) {
-    fetch("/Login/ObtenerMensajes?idSolicitud=" + idSolicitud)
+    fetch("/Login/ObtenerMensajes?idSolicitud=" + encodeURIComponent(idSolicitud))
         .then(r => r.json())
         .then(data => {
             let html = "";
@@ -808,10 +860,13 @@ function cargarMensajes(idSolicitud) {
             } else {
                 data.forEach(function (m) {
                     const esUsuario = m.tipoUsuario === "Usuario";
-                    const nombre = m.nombre || (esUsuario ? "Cliente" : "Analista");
-                    const fecha = m.fecha ? (m.fecha.includes("T") ? m.fecha.replace("T", " ").substring(0, 16) : m.fecha) : "";
-                    const tieneImagen = !!m.imagen;
+                    const nombre = escHtml(m.nombre || (esUsuario ? "Cliente" : "Analista"));
+                    const fechaRaw = m.fecha ? (m.fecha.includes("T") ? m.fecha.replace("T", " ").substring(0, 16) : m.fecha) : "";
+                    const fecha = escHtml(fechaRaw);
+                    const imagenSegura = esUrlImagenSegura(m.imagen) ? escHtml(m.imagen.trim()) : "";
+                    const tieneImagen = imagenSegura !== "";
                     const textoValido = m.mensaje && m.mensaje !== "[Imagen]";
+                    const textoSeguro = textoValido ? escHtml(m.mensaje) : "";
 
                     if (esUsuario) {
                         html += `
@@ -824,8 +879,8 @@ function cargarMensajes(idSolicitud) {
                                     </div>
                                 </div>
                                 <div class="${tieneImagen ? 'imagen-contenedor' : 'burbuja-analista'}">
-                                    ${tieneImagen ? `<img src="${m.imagen}" data-img-url="${m.imagen}" class="imagen-chat" alt="Adjunto" />` : ''}
-                                    ${textoValido ? `<div class="texto-chat">${m.mensaje}</div>` : ''}
+                                    ${tieneImagen ? `<img src="${imagenSegura}" data-img-url="${imagenSegura}" class="imagen-chat" alt="Adjunto" />` : ''}
+                                    ${textoValido ? `<div class="texto-chat">${textoSeguro}</div>` : ''}
                                 </div>
                                 <div class="fecha-chat fecha-derecha">${fecha}</div>
                             </div>
@@ -839,8 +894,8 @@ function cargarMensajes(idSolicitud) {
                             <div>
                                 <div class="nombre-chat">${nombre}</div>
                                 <div class="${tieneImagen ? 'imagen-contenedor' : 'burbuja-cliente'}">
-                                    ${tieneImagen ? `<img src="${m.imagen}" data-img-url="${m.imagen}" class="imagen-chat" alt="Adjunto" />` : ''}
-                                    ${textoValido ? `<div class="texto-chat">${m.mensaje}</div>` : ''}
+                                    ${tieneImagen ? `<img src="${imagenSegura}" data-img-url="${imagenSegura}" class="imagen-chat" alt="Adjunto" />` : ''}
+                                    ${textoValido ? `<div class="texto-chat">${textoSeguro}</div>` : ''}
                                 </div>
                                 <div class="fecha-chat">${fecha}</div>
                             </div>

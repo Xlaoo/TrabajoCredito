@@ -67,13 +67,24 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!correoInput || !urlEnviarCodigo) return;
 
         let correo = correoInput.value;
+        const csrfToken = document.querySelector('#perfilForm input[name="__RequestVerificationToken"]')?.value || "";
+        const bodyParams = new URLSearchParams();
+        bodyParams.append("correo", correo);
+        if (csrfToken) {
+            bodyParams.append("__RequestVerificationToken", csrfToken);
+        }
+
+        const headers = {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        };
+        if (csrfToken) {
+            headers['RequestVerificationToken'] = csrfToken;
+        }
 
         fetch(urlEnviarCodigo, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            },
-            body: 'correo=' + encodeURIComponent(correo)
+            headers: headers,
+            body: bodyParams.toString()
         })
         .then(response => response.json())
         .then(data => {

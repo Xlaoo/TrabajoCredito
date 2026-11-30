@@ -151,13 +151,22 @@ function mostrarDatosPago() {
     tituloH3.textContent = "Pago por " + metodo;
 
     const pEntidad = document.createElement("p");
-    pEntidad.innerHTML = "<b>Entidad:</b> " + entidad;
+    const bEntidad = document.createElement("b");
+    bEntidad.textContent = "Entidad: ";
+    pEntidad.appendChild(bEntidad);
+    pEntidad.appendChild(document.createTextNode(entidad));
 
     const pTitular = document.createElement("p");
-    pTitular.innerHTML = "<b>Titular:</b> " + titularPago;
+    const bTitular = document.createElement("b");
+    bTitular.textContent = "Titular: ";
+    pTitular.appendChild(bTitular);
+    pTitular.appendChild(document.createTextNode(titularPago));
 
     const pNumero = document.createElement("p");
-    pNumero.innerHTML = "<b>Número para pagar:</b> " + numeroPago;
+    const bNumero = document.createElement("b");
+    bNumero.textContent = "Número para pagar: ";
+    pNumero.appendChild(bNumero);
+    pNumero.appendChild(document.createTextNode(numeroPago));
 
     const inputCodigo = document.createElement("input");
     inputCodigo.id = "codigoOperacion";

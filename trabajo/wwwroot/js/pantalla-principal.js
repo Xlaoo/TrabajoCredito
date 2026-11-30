@@ -29,32 +29,40 @@
 
         if (!clientGrid) return;
 
-        let html = "";
+        clientGrid.innerHTML = "";
 
         for (let i = inicio; i < inicio + visibles && i < clientes.length; i++) {
-            let estrellas = "";
-            const numEstrellas = clientes[i].estrellas ?? clientes[i].Calificacion ?? 0;
-            for (let j = 0; j < numEstrellas; j++) {
-                estrellas += "⭐";
-            }
+            const numEstrellas = Math.max(0, Math.min(5, Number(clientes[i].estrellas ?? clientes[i].Calificacion ?? 0)));
+            const estrellas = "⭐".repeat(numEstrellas);
 
-            const nombre = clientes[i].nombre ?? clientes[i].NombreCompleto ?? "";
-            const comentario = clientes[i].comentario ?? clientes[i].Comentario ?? "";
+            const nombre = String(clientes[i].nombre ?? clientes[i].NombreCompleto ?? "");
+            const comentario = String(clientes[i].comentario ?? clientes[i].Comentario ?? "");
 
-            html += `
-                <div class="client">
-                    <div class="client-icon">
-                        <i class="fas fa-user"></i>
-                    </div>
-                    <div>
-                        <b>${nombre}</b>
-                        <p>${comentario}</p>
-                        ${estrellas}
-                    </div>
-                </div>`;
+            const card = document.createElement("div");
+            card.className = "client";
+
+            const iconDiv = document.createElement("div");
+            iconDiv.className = "client-icon";
+            const iconI = document.createElement("i");
+            iconI.className = "fas fa-user";
+            iconDiv.appendChild(iconI);
+
+            const infoDiv = document.createElement("div");
+            const bNombre = document.createElement("b");
+            bNombre.textContent = nombre;
+            const pCom = document.createElement("p");
+            pCom.textContent = comentario;
+            const spanEst = document.createElement("span");
+            spanEst.textContent = estrellas;
+
+            infoDiv.appendChild(bNombre);
+            infoDiv.appendChild(pCom);
+            infoDiv.appendChild(spanEst);
+
+            card.appendChild(iconDiv);
+            card.appendChild(infoDiv);
+            clientGrid.appendChild(card);
         }
-
-        clientGrid.innerHTML = html;
 
         if (btnLeft) {
             btnLeft.disabled = (inicio === 0);

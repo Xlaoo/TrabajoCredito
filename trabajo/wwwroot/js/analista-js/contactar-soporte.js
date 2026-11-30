@@ -70,6 +70,27 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    const layoutEl = document.querySelector(".layout[data-solicitud-ref]");
+    const refSol = layoutEl ? layoutEl.getAttribute("data-solicitud-ref") : "";
+    if (refSol && refSol.trim() !== "") {
+        const inputAsunto = document.getElementById("asunto");
+        if (inputAsunto) {
+            inputAsunto.value = "Consulta sobre Solicitud " + refSol.trim();
+        }
+        const inputChatAdmin = document.getElementById("mensajeAdminInput");
+        if (inputChatAdmin) {
+            inputChatAdmin.value = "[" + refSol.trim() + "] ";
+        }
+        const modalElem = document.getElementById("modalChatAdmin");
+        if (modalElem && typeof bootstrap !== "undefined") {
+            const modalChat = bootstrap.Modal.getInstance(modalElem) || new bootstrap.Modal(modalElem);
+            modalChat.show();
+            setTimeout(function () {
+                if (inputChatAdmin) inputChatAdmin.focus();
+            }, 400);
+        }
+    }
+
     // ==========================================
     // CHAT SIGNALR CON ADMINISTRADOR
     // ==========================================

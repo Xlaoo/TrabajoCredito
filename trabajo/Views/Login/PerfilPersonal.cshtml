@@ -33,6 +33,7 @@
           data-modo-editar="@(ViewData["ModoEditar"] != null ? "true" : "false")"
           data-correo-intentado="@(ViewData["CorreoIntentado"]?.ToString() ?? "")"
           data-limpiar-correo="@(ViewBag.LimpiarCorreo != null ? "true" : "false")">
+        @Html.AntiForgeryToken()
 
         <div class="profile-title">
             <i class="fas fa-user-circle"></i> Información de tu perfil

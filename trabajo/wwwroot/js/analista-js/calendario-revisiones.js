@@ -69,6 +69,15 @@ function inicializarCalendario() {
     });
 }
 
+function escHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 function obtenerDetalle(id) {
     fetch('/Analista/ObtenerDetallePrestamo?id=' + encodeURIComponent(id))
         .then(response => response.json())
@@ -85,30 +94,30 @@ function obtenerDetalle(id) {
                         <div>
                             <h5>Información del Cliente</h5>
                             👤 Nombre<br>
-                            <strong>${data.cliente}</strong><br><br>
+                            <strong>${escHtml(data.cliente)}</strong><br><br>
                             🪪 DNI<br>
-                            <strong>${data.dni}</strong><br><br>
+                            <strong>${escHtml(data.dni)}</strong><br><br>
                             📧 Correo<br>
-                            <strong>${data.correo}</strong>
+                            <strong>${escHtml(data.correo)}</strong>
                         </div>
                         <div>
                             <h5>Detalles del Financiamiento</h5>
                             💰 Monto<br>
-                            <strong>S/ ${data.monto}</strong><br><br>
+                            <strong>S/ ${escHtml(data.monto)}</strong><br><br>
                             📊 Cuotas<br>
-                            <strong>${data.cuotas} meses</strong><br><br>
+                            <strong>${escHtml(data.cuotas)} meses</strong><br><br>
                             📈 Tasa<br>
-                            <strong>${data.interes}%</strong><br><br>
+                            <strong>${escHtml(data.interes)}%</strong><br><br>
                             📅 Fecha (Perú)<br>
-                            <strong>${data.fecha}</strong><br><br>
+                            <strong>${escHtml(data.fecha)}</strong><br><br>
                             🕒 Hora (Perú)<br>
-                            <strong>${data.hora}</strong><br><br>
-                            ${data.fechaAprobacion && data.fechaAprobacion !== 'N/D' ? `<small class="fecha-aprobacion-texto">✅ Aprobado: ${data.fechaAprobacion}</small>` : ''}
-                            ${data.fechaSolicitud ? `<small class="fecha-solicitud-texto">📋 Solicitud: ${data.fechaSolicitud}</small>` : ''}
+                            <strong>${escHtml(data.hora)}</strong><br><br>
+                            ${data.fechaAprobacion && data.fechaAprobacion !== 'N/D' ? `<small class="fecha-aprobacion-texto">✅ Aprobado: ${escHtml(data.fechaAprobacion)}</small>` : ''}
+                            ${data.fechaSolicitud ? `<small class="fecha-solicitud-texto">📋 Solicitud: ${escHtml(data.fechaSolicitud)}</small>` : ''}
                             <br>
                             <div class="estado-box">
                                 <span>Estado actual</span>
-                                <strong class="estado-pill">✔ ${data.estado}</strong>
+                                <strong class="estado-pill">✔ ${escHtml(data.estado)}</strong>
                             </div>
                         </div>
                     </div>

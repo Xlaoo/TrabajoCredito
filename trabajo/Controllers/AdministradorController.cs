@@ -11,6 +11,7 @@
 using System.Net;
 using System.Net.Mail;
     using System.Security.Claims;
+    using System.Text.RegularExpressions;
     using trabajo.Models;
     using trabajo.Models.ViewModels;
     using trabajo.Service;
@@ -133,6 +134,7 @@ namespace trabajo.Controllers
             return View(modelo);
         }
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult ConfirmarSolicitudSoporte(int id)
         {
             var solicitud = _context.SOLICITUD_SOPORTE
@@ -167,6 +169,7 @@ namespace trabajo.Controllers
             }
         }
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult ReemplazarAnalistaExistente(int idCliente)
         {
             var analistaActual = _context.Usuario.FirstOrDefault(x => x.Rol == "Analista");
@@ -214,6 +217,7 @@ namespace trabajo.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult CrearReemplazarAnalista(
     string nombre,
     string apellido,
@@ -228,6 +232,47 @@ namespace trabajo.Controllers
                 string.IsNullOrWhiteSpace(correo) || string.IsNullOrWhiteSpace(genero))
             {
                 TempData["ErrorAnalista"] = "Complete todos los campos.";
+                return RedirectToAction("Analistas");
+            }
+
+            string dniTrim = dni.Trim();
+            if (dniTrim.Length != 8 || !dniTrim.All(char.IsDigit))
+            {
+                TempData["ErrorAnalista"] = "El DNI debe tener 8 dígitos numéricos.";
+                return RedirectToAction("Analistas");
+            }
+
+            string celularTrim = celular.Trim();
+            if (celularTrim.Length != 9 || !celularTrim.StartsWith("9") || !celularTrim.All(char.IsDigit))
+            {
+                TempData["ErrorAnalista"] = "El celular debe tener 9 dígitos y empezar con 9.";
+                return RedirectToAction("Analistas");
+            }
+
+            string correoTrim = correo.Trim().ToLowerInvariant();
+            if (!Regex.IsMatch(correoTrim, @"^[^@\s]+@(gmail\.com|hotmail\.com|outlook\.com)$", RegexOptions.IgnoreCase))
+            {
+                TempData["ErrorAnalista"] = "El correo debe ser Gmail, Hotmail o Outlook.";
+                return RedirectToAction("Analistas");
+            }
+
+            string generoTrim = genero.Trim();
+            if (generoTrim != "Masculino" && generoTrim != "Femenino")
+            {
+                generoTrim = "Masculino";
+            }
+
+            bool dniExiste = _context.Usuario.Any(x => x.Dni == dniTrim);
+            if (dniExiste)
+            {
+                TempData["ErrorAnalista"] = "Ese DNI ya pertenece a otro usuario.";
+                return RedirectToAction("Analistas");
+            }
+
+            bool correoExiste = _context.Usuario.Any(x => x.Correo == correoTrim);
+            if (correoExiste)
+            {
+                TempData["ErrorAnalista"] = "Ese correo ya pertenece a otro usuario.";
                 return RedirectToAction("Analistas");
             }
 
@@ -253,12 +298,12 @@ namespace trabajo.Controllers
 
             var nuevo = new Usuario
             {
-                Nombre = nombre,
-                Apellido = apellido,
-                Dni = dni,
-                Celular = celular,
-                Correo = correo,
-                Genero = genero,
+                Nombre = nombre.Trim(),
+                Apellido = apellido.Trim(),
+                Dni = dniTrim,
+                Celular = celularTrim,
+                Correo = correoTrim,
+                Genero = generoTrim,
                 Rol = "Analista",
                 EstadoActivo = false,
                 FechaRegistro = DateTime.Now,
@@ -776,6 +821,7 @@ namespace trabajo.Controllers
                     "Reporte_Pagos.xlsx");
             }
             [HttpPost]
+            [ValidateAntiForgeryToken]
             public IActionResult GenerarReporte(
         string TipoReporte,
         DateTime FechaInicio,
@@ -784,6 +830,19 @@ namespace trabajo.Controllers
         string TipoCredito,
         string Formato)
             {
+                string[] formatosPermitidos = { "Excel", "PDF" };
+                if (string.IsNullOrWhiteSpace(Formato) || !formatosPermitidos.Contains(Formato.Trim(), StringComparer.OrdinalIgnoreCase))
+                {
+                    TempData["ErrorReporte"] = "Formato de reporte inválido.";
+                    return RedirectToAction("GenerarReportes");
+                }
+
+                if (string.IsNullOrWhiteSpace(TipoReporte))
+                {
+                    TempData["ErrorReporte"] = "Debe seleccionar un tipo de reporte.";
+                    return RedirectToAction("GenerarReportes");
+                }
+
                 DateTime desde = new DateTime(FechaInicio.Year, FechaInicio.Month, 1);
 
                 DateTime hasta = new DateTime(
@@ -1233,6 +1292,7 @@ namespace trabajo.Controllers
             return View(notificaciones);
             }
             [HttpPost]
+            [ValidateAntiForgeryToken]
             public async Task<IActionResult> EnviarNotificacionAdmin(
         string rolDestino,
         int idUsuarioDestino,
@@ -1246,6 +1306,18 @@ namespace trabajo.Controllers
                     string.IsNullOrWhiteSpace(mensaje))
                 {
                     TempData["ErrorNotificacion"] = "Debe completar todos los campos antes de enviar la notificación.";
+                    return RedirectToAction("CentroNotificaciones");
+                }
+
+                if (rolDestino != "Cliente" && rolDestino != "Analista")
+                {
+                    TempData["ErrorNotificacion"] = "Rol de destino no válido.";
+                    return RedirectToAction("CentroNotificaciones");
+                }
+
+                if (asunto.Trim().Length > 150 || mensaje.Trim().Length > 2000)
+                {
+                    TempData["ErrorNotificacion"] = "El asunto (máx 150) o mensaje (máx 2,000) exceden la longitud permitida.";
                     return RedirectToAction("CentroNotificaciones");
                 }
 
@@ -4597,12 +4669,60 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                     return RedirectToAction("Clientes");
                 }
 
+                if (string.IsNullOrWhiteSpace(nombre) || nombre.Trim().Length > 100 ||
+                    string.IsNullOrWhiteSpace(apellido) || apellido.Trim().Length > 100)
+                {
+                    TempData["MensajeError"] = "Nombre y apellido son obligatorios (máximo 100 caracteres).";
+                    return RedirectToAction("Clientes");
+                }
+
+                string dniTrim = (dni ?? "").Trim();
+                if (dniTrim.Length != 8 || !dniTrim.All(char.IsDigit))
+                {
+                    TempData["MensajeError"] = "El DNI debe tener 8 dígitos numéricos.";
+                    return RedirectToAction("Clientes");
+                }
+
+                string celularTrim = (celular ?? "").Trim();
+                if (celularTrim.Length != 9 || !celularTrim.StartsWith("9") || !celularTrim.All(char.IsDigit))
+                {
+                    TempData["MensajeError"] = "El celular debe tener 9 dígitos y empezar con 9.";
+                    return RedirectToAction("Clientes");
+                }
+
+                string correoTrim = (correo ?? "").Trim().ToLowerInvariant();
+                if (string.IsNullOrWhiteSpace(correoTrim) || !Regex.IsMatch(correoTrim, @"^[^@\s]+@(gmail\.com|hotmail\.com|outlook\.com)$", RegexOptions.IgnoreCase))
+                {
+                    TempData["MensajeError"] = "El correo debe tener un formato válido (@gmail.com, @hotmail.com, @outlook.com).";
+                    return RedirectToAction("Clientes");
+                }
+
+                string generoTrim = (genero ?? "").Trim();
+                if (generoTrim != "Masculino" && generoTrim != "Femenino")
+                {
+                    generoTrim = "Masculino";
+                }
+
+                bool dniExiste = await _context.Usuario.AnyAsync(x => x.Dni == dniTrim && x.Id != id);
+                if (dniExiste)
+                {
+                    TempData["MensajeError"] = "Ese DNI ya pertenece a otro usuario.";
+                    return RedirectToAction("Clientes");
+                }
+
+                bool correoExiste = await _context.Usuario.AnyAsync(x => x.Correo == correoTrim && x.Id != id);
+                if (correoExiste)
+                {
+                    TempData["MensajeError"] = "Ese correo ya pertenece a otro usuario.";
+                    return RedirectToAction("Clientes");
+                }
+
                 cliente.Nombre = nombre.Trim();
                 cliente.Apellido = apellido.Trim();
-                cliente.Dni = dni.Trim();
-                cliente.Celular = celular.Trim();
-                cliente.Correo = correo.Trim();
-                cliente.Genero = genero;
+                cliente.Dni = dniTrim;
+                cliente.Celular = celularTrim;
+                cliente.Correo = correoTrim;
+                cliente.Genero = generoTrim;
                 cliente.EstadoActivo = estadoActivo;
 
                 await _context.SaveChangesAsync();
@@ -4742,7 +4862,8 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
             [ValidateAntiForgeryToken]
         public async Task<IActionResult> ActualizarPerfil(
     Usuario usuario,
-    string? ConfirmarClave)
+    string? ConfirmarClave,
+    string? CodigoVerificacion)
         {
                 var correoAdmin =
                     User.FindFirst(ClaimTypes.Email)?.Value ??
@@ -4755,29 +4876,60 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                 if (admin == null)
                     return RedirectToAction("IniciarSesion", "Login");
 
-                var cambios = new List<string>();
-                if (admin.Nombre != usuario.Nombre)
-                    cambios.Add($"Actualizó el nombre de '{admin.Nombre}' a '{usuario.Nombre}'.");
-
-                if (admin.Apellido != usuario.Apellido)
-                    cambios.Add($"Actualizó el apellido de '{admin.Apellido}' a '{usuario.Apellido}'.");
-
-                if (admin.Correo != usuario.Correo)
-                    cambios.Add($"Actualizó el correo de '{admin.Correo}' a '{usuario.Correo}'.");
-
-                if (admin.Celular != usuario.Celular)
-                    cambios.Add($"Actualizó el teléfono de '{admin.Celular}' a '{usuario.Celular}'.");
-
-                if (admin.Dni != usuario.Dni)
-                    cambios.Add($"Actualizó el DNI de '{admin.Dni}' a '{usuario.Dni}'.");
-
-                if (admin.Genero != usuario.Genero)
-                    cambios.Add($"Actualizó el género de '{admin.Genero}' a '{usuario.Genero}'.");
-
-                if (string.IsNullOrWhiteSpace(usuario.Dni) || usuario.Dni.Length != 8)
+                if (string.IsNullOrWhiteSpace(usuario.Nombre) || usuario.Nombre.Trim().Length > 100 ||
+                    string.IsNullOrWhiteSpace(usuario.Apellido) || usuario.Apellido.Trim().Length > 100)
                 {
-                    TempData["MensajeError"] = "El DNI debe tener exactamente 8 dígitos.";
+                    TempData["MensajeError"] = "El nombre y apellido son obligatorios (máximo 100 caracteres).";
                     return RedirectToAction("PerfilAdministrador");
+                }
+
+                if (string.IsNullOrWhiteSpace(usuario.Dni) || usuario.Dni.Length != 8 || !usuario.Dni.All(char.IsDigit))
+                {
+                    TempData["MensajeError"] = "El DNI debe tener exactamente 8 dígitos numéricos.";
+                    return RedirectToAction("PerfilAdministrador");
+                }
+
+                if (string.IsNullOrWhiteSpace(usuario.Celular) || usuario.Celular.Length != 9 || !usuario.Celular.StartsWith("9") || !usuario.Celular.All(char.IsDigit))
+                {
+                    TempData["MensajeError"] = "El teléfono debe tener exactamente 9 dígitos y comenzar con 9.";
+                    return RedirectToAction("PerfilAdministrador");
+                }
+
+                string generoAdmin = (usuario.Genero ?? "").Trim();
+                if (generoAdmin != "Masculino" && generoAdmin != "Femenino")
+                {
+                    TempData["MensajeError"] = "Debe seleccionar un género válido.";
+                    return RedirectToAction("PerfilAdministrador");
+                }
+
+                string correoNuevo = (usuario.Correo ?? "").Trim().ToLowerInvariant();
+                if (string.IsNullOrWhiteSpace(correoNuevo) || !Regex.IsMatch(correoNuevo, @"^[^@\s]+@(gmail\.com|hotmail\.com|outlook\.com)$", RegexOptions.IgnoreCase))
+                {
+                    TempData["MensajeError"] = "El correo debe pertenecer a un dominio permitido (@gmail.com, @hotmail.com, @outlook.com).";
+                    return RedirectToAction("PerfilAdministrador");
+                }
+
+                // Si cambia de correo, exigir y validar el código OTP enviado a dicho correo
+                if (admin.Correo.Trim().ToLowerInvariant() != correoNuevo)
+                {
+                    string? codigoGuardado = HttpContext.Session.GetString("CodigoPerfilAdmin");
+                    string? correoGuardado = HttpContext.Session.GetString("CorreoPerfilAdmin");
+
+                    if (string.IsNullOrWhiteSpace(CodigoVerificacion))
+                    {
+                        TempData["MensajeError"] = "Para cambiar de correo debes ingresar el código de verificación enviado a tu nuevo correo.";
+                        return RedirectToAction("PerfilAdministrador");
+                    }
+
+                    if (string.IsNullOrWhiteSpace(codigoGuardado) || !string.Equals(codigoGuardado.Trim(), CodigoVerificacion.Trim(), StringComparison.Ordinal) ||
+                        string.IsNullOrWhiteSpace(correoGuardado) || !string.Equals(correoGuardado.Trim(), correoNuevo, StringComparison.OrdinalIgnoreCase))
+                    {
+                        TempData["MensajeError"] = "El código de verificación del correo es incorrecto o ha expirado.";
+                        return RedirectToAction("PerfilAdministrador");
+                    }
+
+                    HttpContext.Session.Remove("CodigoPerfilAdmin");
+                    HttpContext.Session.Remove("CorreoPerfilAdmin");
                 }
 
                 bool dniExiste = _context.Usuario.Any(x =>
@@ -4790,12 +4942,22 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                     return RedirectToAction("PerfilAdministrador");
                 }
 
-                admin.Nombre = usuario.Nombre;
-                admin.Apellido = usuario.Apellido;
-                admin.Dni = usuario.Dni;
-                admin.Correo = usuario.Correo;
-                admin.Celular = usuario.Celular;
-                admin.Genero = usuario.Genero;
+                bool correoExiste = _context.Usuario.Any(x =>
+                    x.Correo == correoNuevo &&
+                    x.Id != admin.Id);
+
+                if (correoExiste)
+                {
+                    TempData["MensajeError"] = "Ese correo ya pertenece a otro usuario.";
+                    return RedirectToAction("PerfilAdministrador");
+                }
+
+                admin.Nombre = usuario.Nombre.Trim();
+                admin.Apellido = usuario.Apellido.Trim();
+                admin.Dni = usuario.Dni.Trim();
+                admin.Correo = correoNuevo;
+                admin.Celular = usuario.Celular.Trim();
+                admin.Genero = generoAdmin;
 
                 if (!string.IsNullOrWhiteSpace(usuario.clave))
                 {
@@ -4885,13 +5047,10 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
             // REGISTRAR ACTIVIDAD
             // ==========================================
 
-            if (cambios.Any())
-            {
-                RegistrarActividadAdmin(
-                    "Perfil actualizado",
-                    string.Join(" ", cambios)
-                );
-            }
+            RegistrarActividadAdmin(
+                "Perfil actualizado",
+                "Datos del perfil del administrador actualizados."
+            );
 
 
             // ==========================================
@@ -4906,6 +5065,7 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
             );
         }
             [HttpPost]
+            [ValidateAntiForgeryToken]
             public JsonResult ActualizarPreferenciasNotificaciones(
         bool notificacionCorreo,
         bool notificacionSistema,
@@ -5051,6 +5211,7 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
             }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult CrearPlantillaNotificacion(
     string nombre,
     string descripcion,
@@ -5068,14 +5229,20 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                 return RedirectToAction("CentroNotificaciones");
             }
 
+            string[] coloresValidos = { "purple", "blue", "green", "amber", "red", "gray" };
+            string[] iconosValidos = { "fa-regular fa-bell", "fa-solid fa-bell", "fa-solid fa-credit-card", "fa-solid fa-triangle-exclamation", "fa-solid fa-tags", "fa-solid fa-circle-check" };
+
+            string colorValidado = coloresValidos.Contains(color?.Trim().ToLowerInvariant()) ? color.Trim().ToLowerInvariant() : "purple";
+            string iconoValidado = iconosValidos.Contains(icono?.Trim()) ? icono.Trim() : "fa-regular fa-bell";
+
             var plantilla = new PlantillaNotificacion
             {
                 Nombre = nombre.Trim(),
                 Descripcion = descripcion.Trim(),
                 Asunto = asunto.Trim(),
                 Mensaje = mensaje.Trim(),
-                Icono = string.IsNullOrWhiteSpace(icono) ? "fa-regular fa-bell" : icono,
-                Color = string.IsNullOrWhiteSpace(color) ? "purple" : color,
+                Icono = iconoValidado,
+                Color = colorValidado,
                 Canal = "Correo Electrónico",
                 FechaCreacion = DateTime.Now,
                 Activo = true
@@ -5096,6 +5263,7 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
             return RedirectToAction("CentroNotificaciones");
         }
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult EditarPlantillaNotificacion(
     int id,
     string nombre,
@@ -5120,12 +5288,18 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                 return RedirectToAction("CentroNotificaciones");
             }
 
+            string[] coloresValidos = { "purple", "blue", "green", "amber", "red", "gray" };
+            string[] iconosValidos = { "fa-regular fa-bell", "fa-solid fa-bell", "fa-solid fa-credit-card", "fa-solid fa-triangle-exclamation", "fa-solid fa-tags", "fa-solid fa-circle-check" };
+
+            string colorValidado = coloresValidos.Contains(color?.Trim().ToLowerInvariant()) ? color.Trim().ToLowerInvariant() : "purple";
+            string iconoValidado = iconosValidos.Contains(icono?.Trim()) ? icono.Trim() : "fa-regular fa-bell";
+
             plantilla.Nombre = nombre.Trim();
             plantilla.Descripcion = descripcion.Trim();
             plantilla.Asunto = asunto.Trim();
             plantilla.Mensaje = mensaje.Trim();
-            plantilla.Icono = string.IsNullOrWhiteSpace(icono) ? "fa-regular fa-bell" : icono;
-            plantilla.Color = string.IsNullOrWhiteSpace(color) ? "purple" : color;
+            plantilla.Icono = iconoValidado;
+            plantilla.Color = colorValidado;
             plantilla.Canal = "Correo Electrónico";
 
             _context.SaveChanges();
@@ -5134,6 +5308,7 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult EliminarPlantillaNotificacion(int id)
         {
             var plantilla = _context.PLANTILLA_NOTIFICACION
@@ -5149,6 +5324,10 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
         }
         private string GenerarHtmlNotificacion(string asunto, string destino, string mensaje)
         {
+            string asuntoSafe = System.Net.WebUtility.HtmlEncode(asunto ?? "");
+            string destinoSafe = System.Net.WebUtility.HtmlEncode(destino ?? "");
+            string mensajeSafe = System.Net.WebUtility.HtmlEncode(mensaje ?? "");
+
             return $@"
 <div style='background:#f8f5ff;padding:30px;font-family:Arial,sans-serif;'>
     <div style='max-width:650px;margin:auto;background:white;border-radius:22px;overflow:hidden;box-shadow:0 15px 40px rgba(109,40,217,.18);'>
@@ -5159,19 +5338,19 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
         </div>
 
         <div style='padding:30px;color:#241033;'>
-            <h2 style='margin-top:0;color:#241033;font-size:22px;'>{asunto}</h2>
+            <h2 style='margin-top:0;color:#241033;font-size:22px;'>{asuntoSafe}</h2>
 
             <p style='font-size:15px;color:#4b3a5c;'>
                 Se ha generado una nueva notificación para:
             </p>
 
             <div style='background:#f3ecff;border-radius:14px;padding:14px;margin:15px 0;color:#6D28D9;font-weight:bold;'>
-                {destino}
+                {destinoSafe}
             </div>
 
             <div style='background:#faf7ff;border-left:5px solid #6D28D9;padding:18px;border-radius:14px;margin:20px 0;'>
                 <p style='font-size:16px;line-height:1.7;margin:0;color:#4b3a5c;'>
-                    {mensaje}
+                    {mensajeSafe}
                 </p>
             </div>
 
@@ -5409,12 +5588,22 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult GuardarMensajeAdminAnalista(string mensaje)
         {
-            var admin = _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador");
+            if (string.IsNullOrWhiteSpace(mensaje) || mensaje.Trim().Length > 2000)
+                return Json(new { ok = false });
+
+            var correoAdmin = User.FindFirst(ClaimTypes.Email)?.Value ??
+                              User.FindFirst("Correo")?.Value ??
+                              User.FindFirst("correo")?.Value ??
+                              User.Identity?.Name;
+
+            var admin = _context.Usuario.FirstOrDefault(x => x.Correo == correoAdmin && x.Rol == "Administrador")
+                        ?? _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador");
             var analista = _context.Usuario.FirstOrDefault(x => x.Rol == "Analista");
 
-            if (admin == null || analista == null || string.IsNullOrWhiteSpace(mensaje))
+            if (admin == null || analista == null)
                 return Json(new { ok = false });
 
             var nuevo = new MensajeAdminAnalista
@@ -5422,7 +5611,7 @@ $"La notificación fue enviada correctamente a {usuario.Nombre} {usuario.Apellid
                 IdAdministrador = admin.Id,
                 IdAnalista = analista.Id,
                 RemitenteRol = "Administrador",
-                Mensaje = mensaje,
+                Mensaje = mensaje.Trim(),
                 FechaEnvio = DateTime.Now,
                 Leido = false
             };

@@ -344,33 +344,41 @@ function cargarMensajes(idSolicitud) {
                     </div>`;
             } else {
                 data.forEach(m => {
-                    if (m.tipoUsuario === "Analista") {
+                    const esAnalista = m.tipoUsuario === "Analista";
+                    const nombreSafe = escapeHtml(m.nombre || (esAnalista ? "Analista" : "Cliente"));
+                    const fechaSafe = escapeHtml(m.fecha || "");
+                    const imagenSafe = esUrlImagenSegura(m.imagen) ? escapeHtml(m.imagen.trim()) : "";
+                    const tieneImagen = imagenSafe !== "";
+                    const textoValido = m.mensaje && m.mensaje !== "[Imagen]";
+                    const textoSafe = textoValido ? escapeHtml(m.mensaje) : "";
+
+                    if (esAnalista) {
                         html += `
                             <div class="mensaje-analista">
                                 <div class="chat-derecha">
                                     <div class="cabecera-derecha">
-                                        <span class="nombre-chat">${m.nombre}</span>
+                                        <span class="nombre-chat">${nombreSafe}</span>
                                         <div class="avatar-chat">
                                             <i class="fas fa-user-circle"></i>
                                         </div>
                                     </div>
-                                    ${m.imagen
+                                    ${tieneImagen
                                         ? `<div class="imagen-contenedor">
-                                               <img src="${m.imagen}"
+                                               <img src="${imagenSafe}"
                                                     class="imagen-chat"
                                                     alt="Adjunto">
                                            </div>`
                                         : `<div class="burbuja-analista">
-                                               <div class="texto-chat">${m.mensaje}</div>
+                                               <div class="texto-chat">${textoSafe}</div>
                                            </div>`
                                     }
-                                    ${m.imagen && m.mensaje !== "[Imagen]"
+                                    ${tieneImagen && textoValido
                                         ? `<div class="burbuja-analista burbuja-mt-6">
-                                               <div class="texto-chat">${m.mensaje}</div>
+                                               <div class="texto-chat">${textoSafe}</div>
                                            </div>`
                                         : ''
                                     }
-                                    <div class="fecha-chat fecha-derecha">${m.fecha}</div>
+                                    <div class="fecha-chat fecha-derecha">${fechaSafe}</div>
                                 </div>
                             </div>`;
                     } else {
@@ -380,24 +388,24 @@ function cargarMensajes(idSolicitud) {
                                     <i class="fas fa-user-circle"></i>
                                 </div>
                                 <div>
-                                    <div class="nombre-chat">${m.nombre}</div>
-                                    ${m.imagen
+                                    <div class="nombre-chat">${nombreSafe}</div>
+                                    ${tieneImagen
                                         ? `<div class="imagen-contenedor">
-                                               <img src="${m.imagen}"
+                                               <img src="${imagenSafe}"
                                                     class="imagen-chat"
                                                     alt="Adjunto">
                                            </div>`
                                         : `<div class="burbuja-cliente">
-                                               <div class="texto-chat">${m.mensaje}</div>
+                                               <div class="texto-chat">${textoSafe}</div>
                                            </div>`
                                     }
-                                    ${m.imagen && m.mensaje !== "[Imagen]"
+                                    ${tieneImagen && textoValido
                                         ? `<div class="burbuja-cliente burbuja-mt-6">
-                                               <div class="texto-chat">${m.mensaje}</div>
+                                               <div class="texto-chat">${textoSafe}</div>
                                            </div>`
                                         : ''
                                     }
-                                    <div class="fecha-chat">${m.fecha}</div>
+                                    <div class="fecha-chat">${fechaSafe}</div>
                                 </div>
                             </div>`;
                     }
@@ -420,7 +428,7 @@ function abrirModalCancelacion(id, num, cliente, dni, celular, correo, montoSoli
 
     var modalTitulo = document.getElementById("tituloModalCancelacion");
     if (modalTitulo) {
-        modalTitulo.innerHTML = `<i class="fas fa-file-invoice-dollar"></i> Revisión de Solicitud de Cancelación - ${num || ("SOL-" + id.toString().padStart(5, "0"))}`;
+        modalTitulo.innerHTML = `<i class="fas fa-file-invoice-dollar"></i> Revisión de Solicitud de Cancelación - ${escapeHtml(num || ("SOL-" + id.toString().padStart(5, "0")))}`;
     }
 
     var cCliente = document.getElementById("cCliente");
@@ -782,6 +790,10 @@ function scrollChatAdminAlFinal() {
     if (contenedor) {
         contenedor.scrollTop = contenedor.scrollHeight;
     }
+}
+
+function esUrlImagenSegura(url) {
+    return typeof url === "string" && /^\/imagenesChat\/[a-zA-Z0-9._-]+$/.test(url.trim());
 }
 
 function escapeHtml(texto) {

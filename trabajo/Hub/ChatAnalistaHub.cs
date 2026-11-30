@@ -17,15 +17,34 @@ namespace trabajo.Hubs
 
         public async Task UnirseConversacion(int idAdministrador, int idAnalista)
         {
-            if (idAdministrador <= 0)
+            var dni = Context.User?.FindFirst("Dni")?.Value;
+            var usuarioActual = _context.Usuario.FirstOrDefault(x => x.Dni == dni);
+
+            if (Context.User?.IsInRole("Analista") == true)
             {
-                idAdministrador = _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador")?.Id ?? 0;
+                if (usuarioActual != null)
+                {
+                    idAnalista = usuarioActual.Id;
+                }
+                if (idAdministrador <= 0)
+                {
+                    idAdministrador = _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador")?.Id ?? 0;
+                }
             }
-            if (idAnalista <= 0)
+            else if (Context.User?.IsInRole("Administrador") == true)
             {
-                var dni = Context.User?.FindFirst("Dni")?.Value;
-                idAnalista = _context.Usuario.FirstOrDefault(x => x.Dni == dni && x.Rol == "Analista")?.Id
-                             ?? _context.Usuario.FirstOrDefault(x => x.Rol == "Analista")?.Id ?? 0;
+                if (usuarioActual != null)
+                {
+                    idAdministrador = usuarioActual.Id;
+                }
+                if (idAnalista <= 0)
+                {
+                    idAnalista = _context.Usuario.FirstOrDefault(x => x.Rol == "Analista")?.Id ?? 0;
+                }
+            }
+            else
+            {
+                return;
             }
 
             string grupo = $"admin_{idAdministrador}_analista_{idAnalista}";
@@ -39,34 +58,40 @@ namespace trabajo.Hubs
         // ==========================================
         public async Task EnviarMensaje(int idAdministrador, int idAnalista, string mensaje)
         {
-            if (string.IsNullOrWhiteSpace(mensaje)) return;
+            if (string.IsNullOrWhiteSpace(mensaje) || mensaje.Trim().Length > 2000) return;
 
-            if (idAdministrador <= 0)
+            var dni = Context.User?.FindFirst("Dni")?.Value;
+            var usuarioActual = _context.Usuario.FirstOrDefault(x => x.Dni == dni);
+
+            if (Context.User?.IsInRole("Analista") == true)
             {
-                idAdministrador = _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador")?.Id ?? 0;
+                if (usuarioActual != null)
+                {
+                    idAnalista = usuarioActual.Id;
+                }
+                if (idAdministrador <= 0)
+                {
+                    idAdministrador = _context.Usuario.FirstOrDefault(x => x.Rol == "Administrador")?.Id ?? 0;
+                }
             }
-            if (idAnalista <= 0)
+            else if (Context.User?.IsInRole("Administrador") == true)
             {
-                var dni = Context.User?.FindFirst("Dni")?.Value;
-                idAnalista = _context.Usuario.FirstOrDefault(x => x.Dni == dni && x.Rol == "Analista")?.Id
-                             ?? _context.Usuario.FirstOrDefault(x => x.Rol == "Analista")?.Id ?? 0;
+                if (usuarioActual != null)
+                {
+                    idAdministrador = usuarioActual.Id;
+                }
+                if (idAnalista <= 0)
+                {
+                    idAnalista = _context.Usuario.FirstOrDefault(x => x.Rol == "Analista")?.Id ?? 0;
+                }
+            }
+            else
+            {
+                return;
             }
 
             // El rol del remitente lo determina el servidor, no el cliente.
-            string remitenteRol = Context.User?.FindFirst(ClaimTypes.Role)?.Value
-                                  ?? Context.User?.FindFirst("Rol")?.Value
-                                  ?? (Context.User?.IsInRole("Administrador") == true ? "Administrador" : "Analista");
-
-            if (string.IsNullOrEmpty(remitenteRol) || remitenteRol == "Desconocido")
-            {
-                var dniClaim = Context.User?.FindFirst("Dni")?.Value;
-                var correoClaim = Context.User?.FindFirst(ClaimTypes.Email)?.Value ?? Context.User?.FindFirst("Correo")?.Value;
-                var usuarioDb = _context.Usuario.FirstOrDefault(x => (dniClaim != null && x.Dni == dniClaim) || (correoClaim != null && x.Correo == correoClaim));
-                if (usuarioDb != null)
-                {
-                    remitenteRol = usuarioDb.Rol;
-                }
-            }
+            string remitenteRol = Context.User?.IsInRole("Administrador") == true ? "Administrador" : "Analista";
 
             var nuevoMensaje = new MensajeAdminAnalista
             {

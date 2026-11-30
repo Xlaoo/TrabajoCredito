@@ -3,6 +3,19 @@ const idSolicitudActual = solicitudContextoEl ? Number(solicitudContextoEl.datas
 const estaEnEvaluacion = solicitudContextoEl ? (solicitudContextoEl.dataset.estaEnEvaluacion === "true") : false;
 const plazoOriginalSolicitud = solicitudContextoEl ? (solicitudContextoEl.dataset.plazo || "") : "";
 const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abrirMensaje || "") : "";
+
+function escHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function esUrlImagenSegura(url) {
+    return typeof url === "string" && /^\/imagenesChat\/[a-zA-Z0-9._-]+$/.test(url.trim());
+}
                     function formatText(command) {
         document.getElementById("editorComentarios").focus();
         document.execCommand(command, false, null);
@@ -783,14 +796,14 @@ const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abr
 
                     filas += `
                     <tr>
-                        <td>${data.nombre}</td>
-                        <td>${data.apellido}</td>
-                        <td>${data.dni}</td>
-                        <td><b>${h.banco}</b> ${origenTag}</td>
-                        <td>${h.tipoCredito}</td>
+                        <td>${escHtml(data.nombre)}</td>
+                        <td>${escHtml(data.apellido)}</td>
+                        <td>${escHtml(data.dni)}</td>
+                        <td><b>${escHtml(h.banco)}</b> ${origenTag}</td>
+                        <td>${escHtml(h.tipoCredito)}</td>
                         <td>S/ ${Number(h.monto).toLocaleString('es-PE')}</td>
-                        <td>${h.plazoMeses} m</td>
-                        <td>${h.cuotasPagadas}</td>
+                        <td>${Number(h.plazoMeses)} m</td>
+                        <td>${Number(h.cuotasPagadas)}</td>
                         <td>
                             <span class="${
                                 h.estadoCredito === 'ACTIVA'
@@ -799,11 +812,11 @@ const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abr
                                     ? 'estado-pagada'
                                     : 'estado-vencida'
                             }">
-                                ${h.estadoCredito}
+                                ${escHtml(h.estadoCredito)}
                             </span>
                         </td>
-                        <td>${h.fechaInicio}</td>
-                        <td>${h.fechaFin}</td>
+                        <td>${escHtml(h.fechaInicio)}</td>
+                        <td>${escHtml(h.fechaFin)}</td>
                     </tr>
                     `;
                 });
@@ -860,13 +873,13 @@ const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abr
         .then(r => r.json())
         .then(data => {
              console.log(data);
-            document.getElementById("tituloSolicitud").innerHTML =
+            document.getElementById("tituloSolicitud").textContent =
                 "Mensajes - Solicitud " + data.numeroSolicitud;
 
-            document.getElementById("chatCliente").innerHTML =
+            document.getElementById("chatCliente").textContent =
                 data.cliente;
 
-            document.getElementById("chatEstado").innerHTML =
+            document.getElementById("chatEstado").textContent =
                 data.estado;
         });
     }
@@ -879,14 +892,24 @@ const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abr
     {
         imagenSeleccionada = this.files[0];
 
-        document.getElementById("nombreArchivoSeleccionado")
-            .innerHTML =
-                    `
-    <div class="archivo-preview">
-        📷 ${imagenSeleccionada.name}
-        <button type="button" class="btn-quitar-imagen">✕</button>
-    </div>
-    `;
+        const previewContainer = document.getElementById("nombreArchivoSeleccionado");
+        if (previewContainer) {
+            previewContainer.innerHTML = "";
+            const wrap = document.createElement("div");
+            wrap.className = "archivo-preview";
+            wrap.appendChild(document.createTextNode("📷 " + imagenSeleccionada.name + " "));
+            const btnQuitar = document.createElement("button");
+            btnQuitar.type = "button";
+            btnQuitar.className = "btn-quitar-imagen";
+            btnQuitar.textContent = "✕";
+            btnQuitar.addEventListener("click", function() {
+                imagenSeleccionada = null;
+                previewContainer.innerHTML = "";
+                if (fileImagenEl) fileImagenEl.value = "";
+            });
+            wrap.appendChild(btnQuitar);
+            previewContainer.appendChild(wrap);
+        }
     }
 
     });
@@ -975,87 +998,43 @@ const abrirMensajeParam = solicitudContextoEl ? (solicitudContextoEl.dataset.abr
             else
             {
                 data.forEach(m => {
-                console.log(m);
-                if (m.tipoUsuario === "Analista") {
+                    const esAnalista = m.tipoUsuario === "Analista";
+                    const nombreSafe = escHtml(m.nombre || (esAnalista ? "Analista" : "Cliente"));
+                    const fechaSafe = escHtml(m.fecha || "");
+                    const imagenSafe = esUrlImagenSegura(m.imagen) ? escHtml(m.imagen.trim()) : "";
+                    const tieneImagen = imagenSafe !== "";
+                    const textoSafe = (m.mensaje && m.mensaje !== "[Imagen]") ? escHtml(m.mensaje) : "";
 
-        html += `
-    <div class="mensaje-analista">
-
-        <div class="chat-derecha">
-
-            <div class="cabecera-derecha">
-                <span class="nombre-chat">
-                    ${m.nombre}
-                </span>
-
-                <div class="avatar-chat">
-                    <i class="fas fa-user-circle"></i>
-                </div>
-            </div>
-
-        <div class="${m.imagen ? 'imagen-contenedor' : 'burbuja-analista'}">
-
-        ${m.imagen
-            ? `<img src="${m.imagen}"
-               class="imagen-chat"
-               >`
-            : ''
-        }
-
-        ${m.mensaje != "[Imagen]"
-            ? `<div class="texto-chat">${m.mensaje}</div>`
-            : ''
-        }
-
-    </div>
-
-            <div class="fecha-chat fecha-derecha">
-                ${m.fecha}
-            </div>
-
-        </div>
-
-    </div>`;
-    }
-    else {
-
-        html += `
-    <div class="mensaje-cliente">
-
-        <div class="avatar-chat">
-            <i class="fas fa-user-circle"></i>
-        </div>
-
-        <div>
-            <div class="nombre-chat">
-                ${m.nombre}
-            </div>
-
-                        <div class="${m.imagen ? 'imagen-contenedor' : 'burbuja-cliente'}">
-
-        ${m.imagen
-            ? `<img src="${m.imagen}"
-               class="imagen-chat"
-               >`
-            : ''
-        }
-
-        ${m.mensaje != "[Imagen]"
-            ? `<div class="texto-chat">${m.mensaje}</div>`
-            : ''
-        }
-
-    </div>
-
-            <div class="fecha-chat">
-                ${m.fecha}
-            </div>
-        </div>
-
-    </div>`;
-    }
-
-    });
+                    if (esAnalista) {
+                        html += `
+                        <div class="mensaje-analista">
+                            <div class="chat-derecha">
+                                <div class="cabecera-derecha">
+                                    <span class="nombre-chat">${nombreSafe}</span>
+                                    <div class="avatar-chat"><i class="fas fa-user-circle"></i></div>
+                                </div>
+                                <div class="${tieneImagen ? 'imagen-contenedor' : 'burbuja-analista'}">
+                                    ${tieneImagen ? `<img src="${imagenSafe}" class="imagen-chat" alt="Adjunto">` : ''}
+                                    ${textoSafe ? `<div class="texto-chat">${textoSafe}</div>` : ''}
+                                </div>
+                                <div class="fecha-chat fecha-derecha">${fechaSafe}</div>
+                            </div>
+                        </div>`;
+                    } else {
+                        html += `
+                        <div class="mensaje-cliente">
+                            <div class="avatar-chat"><i class="fas fa-user-circle"></i></div>
+                            <div>
+                                <div class="nombre-chat">${nombreSafe}</div>
+                                <div class="${tieneImagen ? 'imagen-contenedor' : 'burbuja-cliente'}">
+                                    ${tieneImagen ? `<img src="${imagenSafe}" class="imagen-chat" alt="Adjunto">` : ''}
+                                    ${textoSafe ? `<div class="texto-chat">${textoSafe}</div>` : ''}
+                                </div>
+                                <div class="fecha-chat">${fechaSafe}</div>
+                            </div>
+                        </div>`;
+                    }
+                });
             }
 
             document.getElementById("chatMensajes").innerHTML = html;

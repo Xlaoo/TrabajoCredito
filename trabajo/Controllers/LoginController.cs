@@ -229,6 +229,9 @@ namespace trabajo.Controllers
         private static readonly ConcurrentDictionary<string, DateTime>
             expiracionesRecuperacion = new();
 
+        private static readonly ConcurrentDictionary<string, int>
+            _intentosRecuperacion = new();
+
         // ==========================================
         // SEGURIDAD - INTENTOS DE VOZ
         // ==========================================
@@ -374,17 +377,32 @@ namespace trabajo.Controllers
             }
 
             // ==========================================
-            // GÉNERO
+            // NOMBRE, APELLIDO Y GÉNERO
             // ==========================================
 
-            if (string.IsNullOrWhiteSpace(usuario.Genero))
+            if (string.IsNullOrWhiteSpace(usuario.Nombre) || usuario.Nombre.Trim().Length > 100 ||
+                string.IsNullOrWhiteSpace(usuario.Apellido) || usuario.Apellido.Trim().Length > 100)
             {
                 return Json(new
                 {
                     ok = false,
-                    mensaje = "Debe seleccionar un género."
+                    mensaje = "Ingresa un nombre y apellido válidos (máximo 100 caracteres)."
                 });
             }
+
+            usuario.Nombre = usuario.Nombre.Trim();
+            usuario.Apellido = usuario.Apellido.Trim();
+
+            string generoRegistro = (usuario.Genero ?? "").Trim();
+            if (generoRegistro != "Masculino" && generoRegistro != "Femenino")
+            {
+                return Json(new
+                {
+                    ok = false,
+                    mensaje = "Debe seleccionar un género válido."
+                });
+            }
+            usuario.Genero = generoRegistro;
 
             // ==========================================
             // CONTRASEÑA (POLÍTICA: MÍNIMO 12 CARACTERES, MAYÚSCULA, MINÚSCULA, NÚMERO Y SÍMBOLO)
@@ -483,6 +501,7 @@ namespace trabajo.Controllers
                 // Si aún no está verificado en sesión mediante el modal, verificar si se envió el código directamente
                 if (!string.IsNullOrWhiteSpace(codigoVerificacion))
                 {
+                    int intentosRegistro = HttpContext.Session.GetInt32("IntentosCodigoRegistro") ?? 0;
                     string hashGuardado =
                         HttpContext.Session.GetString("HashCodigoRegistro");
 
@@ -492,7 +511,13 @@ namespace trabajo.Controllers
                     string expiracionTexto =
                         HttpContext.Session.GetString("CodigoRegistroExpira");
 
-                    if (!string.IsNullOrWhiteSpace(hashGuardado) &&
+                    if (intentosRegistro >= 3)
+                    {
+                        HttpContext.Session.Remove("HashCodigoRegistro");
+                        HttpContext.Session.Remove("CodigoRegistroCorreo");
+                        HttpContext.Session.Remove("CodigoRegistroExpira");
+                    }
+                    else if (!string.IsNullOrWhiteSpace(hashGuardado) &&
                         long.TryParse(expiracionTexto, out long expUnix) &&
                         DateTimeOffset.UtcNow.ToUnixTimeSeconds() < expUnix &&
                         string.Equals(usuario.Correo?.Trim(), correoCodigo, StringComparison.OrdinalIgnoreCase))
@@ -504,6 +529,18 @@ namespace trabajo.Controllers
                         if (CryptographicOperations.FixedTimeEquals(hashIngresadoBytes, hashGuardadoBytes))
                         {
                             correoValidado = true;
+                            HttpContext.Session.Remove("IntentosCodigoRegistro");
+                        }
+                        else
+                        {
+                            intentosRegistro++;
+                            HttpContext.Session.SetInt32("IntentosCodigoRegistro", intentosRegistro);
+                            if (intentosRegistro >= 3)
+                            {
+                                HttpContext.Session.Remove("HashCodigoRegistro");
+                                HttpContext.Session.Remove("CodigoRegistroCorreo");
+                                HttpContext.Session.Remove("CodigoRegistroExpira");
+                            }
                         }
                     }
                 }
@@ -2260,6 +2297,8 @@ namespace trabajo.Controllers
                     claveRecuperacion
                 ] = expiracion;
 
+                _intentosRecuperacion.TryRemove(claveRecuperacion, out _);
+
                 // ==========================================
                 // LIMPIAR VALIDACIÓN ANTERIOR
                 // ==========================================
@@ -2602,7 +2641,7 @@ namespace trabajo.Controllers
                 }
 
                 // ==========================================
-                // VERIFICAR CÓDIGO
+                // VERIFICAR CÓDIGO Y LÍMITE DE INTENTOS
                 // ==========================================
 
                 if (!string.Equals(
@@ -2610,15 +2649,30 @@ namespace trabajo.Controllers
                         codigoGuardado,
                         StringComparison.Ordinal))
                 {
+                    int intentosRec = _intentosRecuperacion.AddOrUpdate(claveRecuperacion, 1, (_, actual) => actual + 1);
+                    if (intentosRec >= 3)
+                    {
+                        codigosRecuperacion.TryRemove(claveRecuperacion, out _);
+                        expiracionesRecuperacion.TryRemove(claveRecuperacion, out _);
+                        _intentosRecuperacion.TryRemove(claveRecuperacion, out _);
+
+                        return Json(new
+                        {
+                            ok = false,
+                            expirado = true,
+                            mensaje = "Has superado el límite de 3 intentos fallidos. Solicita un nuevo código."
+                        });
+                    }
+
                     return Json(new
                     {
                         ok = false,
                         expirado = false,
-
-                        mensaje =
-                            "El código de seguridad es incorrecto."
+                        mensaje = $"El código de seguridad es incorrecto. Te quedan {3 - intentosRec} intento(s)."
                     });
                 }
+
+                _intentosRecuperacion.TryRemove(claveRecuperacion, out _);
 
                 // ==========================================
                 // CÓDIGO CORRECTO
@@ -3242,14 +3296,35 @@ namespace trabajo.Controllers
                 byte[] b1 = Encoding.UTF8.GetBytes(hashIngresado);
                 byte[] b2 = Encoding.UTF8.GetBytes(hashGuardado);
 
+                int intentosLoginOtp = HttpContext.Session.GetInt32("IntentosCodigoLoginOtp") ?? 0;
+
                 if (!CryptographicOperations.FixedTimeEquals(b1, b2))
                 {
+                    intentosLoginOtp++;
+                    HttpContext.Session.SetInt32("IntentosCodigoLoginOtp", intentosLoginOtp);
+
+                    if (intentosLoginOtp >= 3)
+                    {
+                        HttpContext.Session.Remove("HashCodigoLogin");
+                        HttpContext.Session.Remove("ExpiraCodigoLogin");
+                        HttpContext.Session.Remove("IntentosCodigoLoginOtp");
+
+                        return Json(new
+                        {
+                            ok = false,
+                            expirado = true,
+                            mensaje = "Has superado el límite de 3 intentos fallidos. Solicita un nuevo código."
+                        });
+                    }
+
                     return Json(new
                     {
                         ok = false,
-                        mensaje = "El código de seguridad es incorrecto."
+                        mensaje = $"El código de seguridad es incorrecto. Te quedan {3 - intentosLoginOtp} intento(s)."
                     });
                 }
+
+                HttpContext.Session.Remove("IntentosCodigoLoginOtp");
 
                 Usuario usuarioEncontrado = _Context.Usuario
                     .FirstOrDefault(x => x.Dni == dniLoginPendiente);
@@ -4459,6 +4534,7 @@ namespace trabajo.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public IActionResult BorrarSolicitudRechazada(int idSolicitud)
         {
             string dni = User.FindFirst("Dni")?.Value;
@@ -4742,73 +4818,114 @@ namespace trabajo.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> PerfilPersonal(Usuario usuarioEditado, string codigoCorreo)
         {
             string dniActual = User.FindFirst("Dni")?.Value;
 
-            var usuario =
-    _Context.Usuario.FirstOrDefault(
-        x => x.Dni == dniActual
-    );
+            var usuario = _Context.Usuario.FirstOrDefault(x => x.Dni == dniActual);
 
             if (usuario == null)
             {
-                return RedirectToAction(
-                    "IniciarSesion",
-                    "Login"
-                );
+                return RedirectToAction("IniciarSesion", "Login");
             }
 
             if (usuarioEditado.Correo != usuario.Correo)
             {
                 var codigoGuardado = HttpContext.Session.GetString("CodigoPerfil");
+                var correoGuardado = HttpContext.Session.GetString("CorreoPerfil");
+                int intentosPerfil = HttpContext.Session.GetInt32("IntentosCodigoPerfil") ?? 0;
+
                 if (string.IsNullOrEmpty(codigoCorreo))
                 {
                     ViewData["Mensaje"] = "Debes ingresar el código de verificación del nuevo correo.";
                     ViewData["ModoEditar"] = true;
-
                     ViewBag.LimpiarCorreo = true;
                     ViewBag.LimpiarCodigo = true;
-
                     ModelState.Remove("codigoCorreo");
-
                     return View(usuario);
                 }
 
-                if (codigoGuardado != codigoCorreo)
+                if (intentosPerfil >= 3)
                 {
+                    HttpContext.Session.Remove("CodigoPerfil");
+                    HttpContext.Session.Remove("CorreoPerfil");
+                    HttpContext.Session.Remove("IntentosCodigoPerfil");
+                    ViewData["Mensaje"] = "Has superado el límite de intentos de verificación. Solicita un nuevo código.";
+                    ViewData["ModoEditar"] = true;
+                    ViewBag.LimpiarCorreo = true;
+                    ViewBag.LimpiarCodigo = true;
+                    ModelState.Remove("codigoCorreo");
+                    return View(usuario);
+                }
+
+                if (string.IsNullOrWhiteSpace(correoGuardado) || !string.Equals(usuarioEditado.Correo?.Trim(), correoGuardado.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    ViewData["Mensaje"] = "El correo editado no coincide con el correo al que se le envió el código de verificación.";
+                    ViewData["ModoEditar"] = true;
+                    ViewBag.LimpiarCorreo = true;
+                    ViewBag.LimpiarCodigo = true;
+                    ModelState.Remove("codigoCorreo");
+                    return View(usuario);
+                }
+
+                if (string.IsNullOrWhiteSpace(codigoGuardado) || !string.Equals(codigoGuardado.Trim(), codigoCorreo.Trim(), StringComparison.Ordinal))
+                {
+                    intentosPerfil++;
+                    HttpContext.Session.SetInt32("IntentosCodigoPerfil", intentosPerfil);
+                    if (intentosPerfil >= 3)
+                    {
+                        HttpContext.Session.Remove("CodigoPerfil");
+                        HttpContext.Session.Remove("CorreoPerfil");
+                        HttpContext.Session.Remove("IntentosCodigoPerfil");
+                    }
+
                     ViewData["Mensaje"] = "El código de verificación es incorrecto.";
                     ViewData["ModoEditar"] = true;
-
                     ViewBag.LimpiarCorreo = true;
                     ViewBag.LimpiarCodigo = true;
-
                     ModelState.Remove("codigoCorreo");
                     return View(usuario);
                 }
+
                 HttpContext.Session.Remove("CodigoPerfil");
                 HttpContext.Session.Remove("CorreoPerfil");
+                HttpContext.Session.Remove("IntentosCodigoPerfil");
             }
 
+            if (string.IsNullOrWhiteSpace(usuarioEditado.Nombre) || usuarioEditado.Nombre.Trim().Length > 100 ||
+                string.IsNullOrWhiteSpace(usuarioEditado.Apellido) || usuarioEditado.Apellido.Trim().Length > 100)
+            {
+                ViewData["Mensaje"] = "El nombre y apellido son obligatorios (máximo 100 caracteres).";
+                ViewData["ModoEditar"] = true;
+                return View(usuario);
+            }
 
-
-            if (usuarioEditado.Dni.Length != 8 || !usuarioEditado.Dni.All(char.IsDigit))
+            if (usuarioEditado.Dni == null || usuarioEditado.Dni.Length != 8 || !usuarioEditado.Dni.All(char.IsDigit))
             {
                 ViewData["Mensaje"] = "El DNI debe tener 8 dígitos.";
                 ViewData["ModoEditar"] = true;
                 return View(usuario);
             }
 
-            if (usuarioEditado.Celular.Length != 9 || !usuarioEditado.Celular.StartsWith("9") || !usuarioEditado.Celular.All(char.IsDigit))
+            if (usuarioEditado.Celular == null || usuarioEditado.Celular.Length != 9 || !usuarioEditado.Celular.StartsWith("9") || !usuarioEditado.Celular.All(char.IsDigit))
             {
                 ViewData["Mensaje"] = "El celular debe tener 9 dígitos y empezar con 9.";
                 ViewData["ModoEditar"] = true;
                 return View(usuario);
             }
 
-            if (!EsCorreoValidoDominio(usuarioEditado.Correo))
+            if (string.IsNullOrWhiteSpace(usuarioEditado.Correo) || !EsCorreoValidoDominio(usuarioEditado.Correo))
             {
                 ViewData["Mensaje"] = "El correo debe ser Gmail, Hotmail o Outlook.";
+                ViewData["ModoEditar"] = true;
+                return View(usuario);
+            }
+
+            string generoEditado = (usuarioEditado.Genero ?? "").Trim();
+            if (generoEditado != "Masculino" && generoEditado != "Femenino")
+            {
+                ViewData["Mensaje"] = "Debe seleccionar un género válido.";
                 ViewData["ModoEditar"] = true;
                 return View(usuario);
             }
@@ -4830,12 +4947,12 @@ namespace trabajo.Controllers
                 return View(usuario);
             }
             string correoAnterior = usuario.Correo;
-            usuario.Nombre = usuarioEditado.Nombre;
-            usuario.Apellido = usuarioEditado.Apellido;
-            usuario.Dni = usuarioEditado.Dni;
-            usuario.Celular = usuarioEditado.Celular;
-            usuario.Correo = usuarioEditado.Correo;
-            usuario.Genero = usuarioEditado.Genero;
+            usuario.Nombre = usuarioEditado.Nombre.Trim();
+            usuario.Apellido = usuarioEditado.Apellido.Trim();
+            usuario.Dni = usuarioEditado.Dni.Trim();
+            usuario.Celular = usuarioEditado.Celular.Trim();
+            usuario.Correo = usuarioEditado.Correo.Trim().ToLowerInvariant();
+            usuario.Genero = generoEditado;
             if (correoAnterior != usuarioEditado.Correo)
             {
                 var idsSolicitudes = _Context.SOLICITUD_CREDITO
@@ -4953,6 +5070,7 @@ namespace trabajo.Controllers
         }
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> EnviarCodigoPerfil(string correo)
         {
             try
@@ -4962,11 +5080,13 @@ namespace trabajo.Controllers
                     return Json(new { ok = false, mensaje = "Ingrese un correo válido (Gmail, Hotmail o Outlook)." });
                 }
 
-                Random random = new Random();
-                string codigo = random.Next(100000, 999999).ToString();
+                correo = correo.Trim().ToLowerInvariant();
+                int codigoNum = RandomNumberGenerator.GetInt32(100000, 1000000);
+                string codigo = codigoNum.ToString();
 
                 HttpContext.Session.SetString("CodigoPerfil", codigo);
                 HttpContext.Session.SetString("CorreoPerfil", correo);
+                HttpContext.Session.Remove("IntentosCodigoPerfil");
 
                 await _emailService.EnviarCodigoAsync(correo, codigo);
 
@@ -5294,10 +5414,19 @@ namespace trabajo.Controllers
         }
         [HttpPost]
         [Authorize(Roles = "Cliente")]
-        public IActionResult EditarSolicitud(int idSolicitud, decimal nuevoMonto, int nuevoPlazo)
+        [ValidateAntiForgeryToken]
+        public IActionResult EditarSolicitud(
+            [BindRequired] int idSolicitud,
+            [BindRequired] decimal nuevoMonto,
+            [BindRequired] int nuevoPlazo)
         {
             try
             {
+                if (!ModelState.IsValid)
+                {
+                    return Json(new { ok = false, mensaje = "Parámetros inválidos para la edición de la solicitud." });
+                }
+
                 // ==========================================
                 // IDOR GUARD: verificar propiedad del recurso
                 // ==========================================
@@ -5325,9 +5454,14 @@ namespace trabajo.Controllers
                     return Json(new { ok = false, mensaje = "No puedes editar esta solicitud en su estado actual." });
                 }
 
-                if (nuevoMonto < 1000 || nuevoMonto > 50000)
+                if (nuevoMonto < 1000m || nuevoMonto > 50000m)
                 {
                     return Json(new { ok = false, mensaje = "El monto debe estar entre S/ 1,000 y S/ 50,000." });
+                }
+
+                if (decimal.Truncate(nuevoMonto) != nuevoMonto || nuevoMonto % 500m != 0m)
+                {
+                    return Json(new { ok = false, mensaje = "El monto solicitado debe ser un valor entero en incrementos de S/ 500." });
                 }
 
                 int[] plazosPermitidos = new[] { 12, 18, 24, 30, 36, 48, 60, 72 };
@@ -5375,15 +5509,25 @@ namespace trabajo.Controllers
         }
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public IActionResult RegistrarPagoCuota(
-    int idCuota,
-    decimal montoPagado,
-    string metodoPago,
-    string entidadPago,
-    string codigoOperacion)
+            [BindRequired] int idCuota,
+            [BindRequired] decimal montoPagado,
+            string metodoPago,
+            string entidadPago,
+            string codigoOperacion)
         {
             try
             {
+                if (!ModelState.IsValid)
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        mensaje = "Parámetros inválidos para registrar el pago."
+                    });
+                }
+
                 // ==========================================
                 // IDOR GUARD: verificar propiedad del recurso
                 // La cuota debe pertenecer a una solicitud del usuario autenticado.
@@ -5403,6 +5547,15 @@ namespace trabajo.Controllers
                     {
                         ok = false,
                         mensaje = "No se encontró la cuota especificada."
+                    });
+                }
+
+                if (cuota.SOLICITUD_CREDITO == null || cuota.SOLICITUD_CREDITO.Estado != "Aprobado")
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        mensaje = "Solo se pueden registrar pagos para créditos en estado 'Aprobado'."
                     });
                 }
 
@@ -5439,6 +5592,49 @@ namespace trabajo.Controllers
                     {
                         ok = false,
                         mensaje = "Todos los campos del pago y código de operación son obligatorios."
+                    });
+                }
+
+                metodoPago = metodoPago.Trim();
+                entidadPago = entidadPago.Trim();
+                codigoOperacion = codigoOperacion.Trim();
+
+                // Validación de lista blanca y compatibilidad entre método y entidad
+                var metodosEntidadesPermitidas = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Transferencia bancaria", new[] { "BCP", "BBVA", "Interbank", "Scotiabank", "Caja Arequipa" } },
+                    { "Transferencia", new[] { "BCP", "BBVA", "Interbank", "Scotiabank", "Caja Arequipa" } },
+                    { "Yape", new[] { "Yape", "BCP" } },
+                    { "Plin", new[] { "Plin", "Interbank", "BBVA", "Scotiabank", "Caja Arequipa" } },
+                    { "BCP", new[] { "BCP" } }
+                };
+
+                if (!metodosEntidadesPermitidas.TryGetValue(metodoPago, out var entidadesValidas) || !entidadesValidas.Contains(entidadPago, StringComparer.OrdinalIgnoreCase))
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        mensaje = "El método de pago o la entidad bancaria seleccionada no es válida."
+                    });
+                }
+
+                if (codigoOperacion.Length > 30)
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        mensaje = "El código de operación excede la longitud permitida."
+                    });
+                }
+
+                // Evitar registros duplicados de pago en estado pendiente
+                bool pagoExistente = _Context.PAGO_CUOTA.Any(p => p.Id_Cuota == idCuota && (p.Estado == "Pendiente validación" || p.Estado == "Aprobado"));
+                if (pagoExistente)
+                {
+                    return Json(new
+                    {
+                        ok = false,
+                        mensaje = "Ya existe un pago en validación o aprobado para esta cuota."
                     });
                 }
 
@@ -5639,13 +5835,14 @@ namespace trabajo.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> CancelarEvaluacion(int idSolicitud, string motivo)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(motivo))
+                if (string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 255)
                 {
-                    return Json(new { ok = false, mensaje = "Debe ingresar el motivo de cancelación." });
+                    return Json(new { ok = false, mensaje = "Debe ingresar el motivo de cancelación (máximo 255 caracteres)." });
                 }
 
                 // ==========================================
@@ -5844,6 +6041,7 @@ namespace trabajo.Controllers
         }
         [HttpPost]
         [Authorize(Roles = "Cliente")]
+        [ValidateAntiForgeryToken]
         public IActionResult GuardarResena(int calificacion, string comentario)
         {
             string dni = User.FindFirst("Dni")?.Value;
@@ -5857,12 +6055,12 @@ namespace trabajo.Controllers
 
             if (calificacion < 1 || calificacion > 5)
             {
-                return Json(new { ok = false, mensaje = "Debe seleccionar una calificación." });
+                return Json(new { ok = false, mensaje = "Debe seleccionar una calificación válida (1 a 5 estrellas)." });
             }
 
-            if (string.IsNullOrWhiteSpace(comentario))
+            if (string.IsNullOrWhiteSpace(comentario) || comentario.Trim().Length > 500)
             {
-                return Json(new { ok = false, mensaje = "Debe escribir un comentario." });
+                return Json(new { ok = false, mensaje = "Debe escribir un comentario (máximo 500 caracteres)." });
             }
 
             bool yaExiste = _Context.ComentarioClientes
@@ -6618,18 +6816,38 @@ namespace trabajo.Controllers
                 string codigoEsperado =
                     codigoGuardado.Trim().ToUpperInvariant();
 
+                int intentosAuth = HttpContext.Session.GetInt32($"IntentosCodigoAuthenticator_{dni}") ?? 0;
+
                 if (!string.Equals(
                         codigoRecibido,
                         codigoEsperado,
                         StringComparison.Ordinal))
                 {
+                    intentosAuth++;
+                    HttpContext.Session.SetInt32($"IntentosCodigoAuthenticator_{dni}", intentosAuth);
+
+                    if (intentosAuth >= 3)
+                    {
+                        LimpiarCodigoAuthenticator(dni);
+                        HttpContext.Session.Remove($"IntentosCodigoAuthenticator_{dni}");
+
+                        return Json(new
+                        {
+                            ok = false,
+                            expirado = true,
+                            mensaje = "Has superado el límite de 3 intentos fallidos. Solicita un nuevo código."
+                        });
+                    }
+
                     return Json(new
                     {
                         ok = false,
                         expirado = false,
-                        mensaje = "El código ingresado es incorrecto."
+                        mensaje = $"El código ingresado es incorrecto. Te quedan {3 - intentosAuth} intento(s)."
                     });
                 }
+
+                HttpContext.Session.Remove($"IntentosCodigoAuthenticator_{dni}");
 
                 // Identidad confirmada correctamente
                 HttpContext.Session.SetString(
@@ -7668,6 +7886,7 @@ namespace trabajo.Controllers
                     });
                 }
                 if (
+                    string.IsNullOrWhiteSpace(numero) ||
                     solicitud.NumeroVerificacion !=
                     numero.Trim()
                 )
@@ -7721,6 +7940,8 @@ namespace trabajo.Controllers
         {
             try
             {
+                string? dniLoginPendiente = HttpContext.Session.GetString("DniLoginPendiente");
+
                 var solicitud =
                     await _Context
                         .AUTENTICADOR_SOLICITUD
@@ -7736,6 +7957,15 @@ namespace trabajo.Controllers
                         mensaje =
                             "No se encontró la solicitud."
                     });
+                }
+
+                if (!string.IsNullOrWhiteSpace(dniLoginPendiente))
+                {
+                    var usuarioEnSesion = await _Context.Usuario.FirstOrDefaultAsync(u => u.Dni == dniLoginPendiente);
+                    if (usuarioEnSesion != null && solicitud.UsuarioId != usuarioEnSesion.Id)
+                    {
+                        return Json(new { ok = false, mensaje = "No autorizado para cancelar esta solicitud." });
+                    }
                 }
 
                 // ==========================================

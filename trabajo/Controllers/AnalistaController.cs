@@ -451,7 +451,7 @@ namespace trabajo.Controllers
                     return Json(new { ok = false, mensaje = $"No se puede modificar el perfil financiero de una solicitud en estado '{solicitud.Estado}'." });
                 }
 
-                if (montoSolicitado < 1000 || montoSolicitado > 50000)
+                if (montoSolicitado < 1000m || montoSolicitado > 50000m)
                 {
                     return Json(new { ok = false, mensaje = "El monto solicitado debe situarse entre S/ 1,000 y S/ 50,000." });
                 }
@@ -472,7 +472,10 @@ namespace trabajo.Controllers
                     return Json(new { ok = false, mensaje = "El egreso mensual no puede ser negativo." });
                 }
 
-                if (ingresoMensual.HasValue && egresoMensual.HasValue && ingresoMensual.Value <= egresoMensual.Value)
+                decimal ingFinal = ingresoMensual ?? solicitud.PERFIL_FINANCIERO?.IngresoMensual ?? 0m;
+                decimal egrFinal = egresoMensual ?? solicitud.PERFIL_FINANCIERO?.EgresoMensual ?? 0m;
+
+                if (ingFinal > 0 && egrFinal >= 0 && ingFinal <= egrFinal)
                 {
                     return Json(new { ok = false, mensaje = "El ingreso mensual debe ser mayor a los egresos mensuales." });
                 }
@@ -686,8 +689,24 @@ namespace trabajo.Controllers
                 });
             }
 
-            solicitud.Estado = "Rechazado";
+            if (comentario.Trim().Length > 1000)
+            {
+                return Json(new
+                {
+                    success = false,
+                    mensaje = "El comentario excede la longitud máxima permitida (1,000 caracteres)."
+                });
+            }
 
+            // Normalización y lista blanca de nivel de riesgo
+            string nivelNormalizado = (nivelRiesgo ?? "").Trim();
+            string[] nivelesValidos = { "Bajo", "Medio", "Alto", "Critico", "Crítico" };
+            if (!nivelesValidos.Contains(nivelNormalizado, StringComparer.OrdinalIgnoreCase))
+            {
+                nivelNormalizado = "Medio";
+            }
+
+            solicitud.Estado = "Rechazado";
 
             var perfil = _context.PERFIL_FINANCIERO
                 .FirstOrDefault(p =>
@@ -695,7 +714,7 @@ namespace trabajo.Controllers
 
             if (perfil != null)
             {
-                perfil.NivelRiesgo = nivelRiesgo;
+                perfil.NivelRiesgo = nivelNormalizado;
             }
 
 
@@ -980,7 +999,8 @@ namespace trabajo.Controllers
 
                 if (perfil != null)
                 {
-                    perfil.NivelRiesgo = nivelRiesgo;
+                    string nivelValido = (evaluacionRiesgo?.NivelRiesgo ?? nivelRiesgo ?? "Bajo").Trim();
+                    perfil.NivelRiesgo = nivelValido;
                 }
 
                 var historial = new HistorialEstado
@@ -1186,15 +1206,44 @@ namespace trabajo.Controllers
             });
         }
         [HttpPost]
-        public async Task<IActionResult> EnviarEvaluacion([FromBody] dynamic datos)
+        public async Task<IActionResult> EnviarEvaluacion([FromBody] JsonElement json)
         {
             try
             {
-                JsonElement json = datos;
+                if (!json.TryGetProperty("idSolicitud", out JsonElement idProp) || !idProp.TryGetInt32(out int idSolicitud) || idSolicitud <= 0)
+                {
+                    return Json(new { success = false, mensaje = "Identificador de solicitud inválido." });
+                }
 
-                int idSolicitud = json.GetProperty("idSolicitud").GetInt32();
+                if (!json.TryGetProperty("propuestas", out JsonElement propuestasProp) || propuestasProp.ValueKind != JsonValueKind.Array)
+                {
+                    return Json(new { success = false, mensaje = "Debe proporcionar una lista válida de propuestas." });
+                }
+
+                int totalPropuestas = 0;
+                int[] plazosPermitidos = { 12, 18, 24, 30, 36, 48, 60, 72 };
+
+                foreach (JsonElement prop in propuestasProp.EnumerateArray())
+                {
+                    totalPropuestas++;
+                    if (!prop.TryGetProperty("monto", out JsonElement montoElem) || !montoElem.TryGetDecimal(out decimal monto) || monto < 1000m || monto > 50000m || monto % 500m != 0m)
+                    {
+                        return Json(new { success = false, mensaje = "El monto de cada propuesta debe estar entre S/ 1,000 y S/ 50,000 en incrementos de S/ 500." });
+                    }
+
+                    if (!prop.TryGetProperty("plazoMeses", out JsonElement plazoElem) || !plazoElem.TryGetInt32(out int plazo) || !plazosPermitidos.Contains(plazo))
+                    {
+                        return Json(new { success = false, mensaje = "El plazo de cada propuesta debe ser uno de los permitidos (12, 18, 24, 30, 36, 48, 60, 72 meses)." });
+                    }
+                }
+
+                if (totalPropuestas == 0)
+                {
+                    return Json(new { success = false, mensaje = "Debe proporcionar al menos una propuesta para la evaluación." });
+                }
+
                 var solicitud = _context.SOLICITUD_CREDITO
-    .FirstOrDefault(x => x.Id_Solicitud == idSolicitud);
+                    .FirstOrDefault(x => x.Id_Solicitud == idSolicitud);
 
 
                 if (solicitud == null)
@@ -2700,8 +2749,8 @@ namespace trabajo.Controllers
             if (pago == null)
                 return Json(new { success = false, mensaje = "Pago no encontrado." });
 
-            if (pago.Estado == "Aprobado")
-                return Json(new { success = false, mensaje = "El pago ya se encuentra aprobado." });
+            if (pago.Estado != "Pendiente validación")
+                return Json(new { success = false, mensaje = $"Solo se pueden aprobar pagos en estado 'Pendiente validación' (estado actual: '{pago.Estado}')." });
 
             pago.Estado = "Aprobado";
 
@@ -2747,8 +2796,11 @@ namespace trabajo.Controllers
             if (pago == null)
                 return Json(new { success = false, mensaje = "Pago no encontrado." });
 
-            if (pago.Estado == "Aprobado")
-                return Json(new { success = false, mensaje = "No se puede rechazar un pago previamente aprobado." });
+            if (pago.Estado != "Pendiente validación")
+                return Json(new { success = false, mensaje = $"Solo se pueden rechazar pagos en estado 'Pendiente validación' (estado actual: '{pago.Estado}')." });
+
+            if (string.IsNullOrWhiteSpace(motivo) || motivo.Trim().Length > 255)
+                return Json(new { success = false, mensaje = "Debe indicar el motivo del rechazo del pago (máximo 255 caracteres)." });
 
             pago.Estado = "Rechazado";
 

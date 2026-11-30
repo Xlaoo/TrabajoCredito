@@ -46,6 +46,8 @@
     <link rel="stylesheet" href="~/css/analista-css/ver-solicitud.css" asp-append-version="true" />
 }
 
+@Html.AntiForgeryToken()
+
 <div id="solicitudContexto"
      data-id-solicitud="@Model.Id_Solicitud"
      data-esta-en-evaluacion="@(estaEnEvaluacion ? "true" : "false")"

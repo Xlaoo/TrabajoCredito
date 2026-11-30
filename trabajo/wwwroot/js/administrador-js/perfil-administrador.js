@@ -81,10 +81,18 @@ document.addEventListener('DOMContentLoaded', function () {
         btnEnviarCodigo.addEventListener('click', function () {
             if (!correoInput || !urlEnviarCodigo) return;
             const correo = correoInput.value.trim();
+            const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
+            const bodyParams = new URLSearchParams();
+            bodyParams.append("correo", correo);
+            if (csrfToken) bodyParams.append("__RequestVerificationToken", csrfToken);
+
+            const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+            if (csrfToken) headers['RequestVerificationToken'] = csrfToken;
+
             fetch(urlEnviarCodigo, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: 'correo=' + encodeURIComponent(correo)
+                headers: headers,
+                body: bodyParams.toString()
             })
             .then(r => r.json())
             .then(d => alert(d.mensaje))
@@ -130,16 +138,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function guardarPreferencias() {
         if (!urlPreferencias) return;
+        const csrfToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
         const datos = new URLSearchParams();
         if (notifCorreo) datos.append("notificacionCorreo", notifCorreo.checked);
         if (notifSistema) datos.append("notificacionSistema", notifSistema.checked);
         if (notifRecordatorios) datos.append("notificacionRecordatorio", notifRecordatorios.checked);
+        if (csrfToken) datos.append("__RequestVerificationToken", csrfToken);
+
+        const headers = {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        };
+        if (csrfToken) headers['RequestVerificationToken'] = csrfToken;
 
         fetch(urlPreferencias, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            },
+            headers: headers,
             body: datos.toString()
         });
     }
