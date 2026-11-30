@@ -12,7 +12,18 @@
     <link rel="stylesheet" href="~/css/utilidades-ui.css" />
     @if (!string.IsNullOrEmpty(ViewBag.RecaptchaSiteKey as string))
     {
-        <!-- GOOGLE reCAPTCHA v3 API: Carga oficial para protección anti-bot basada en puntuación -->
+        <!-- 
+            GOOGLE reCAPTCHA v3 API - EXCEPCIÓN TÉCNICA SRI (OWASP ZAP Regla 90003):
+            1. Justificación técnica: Google reCAPTCHA v3 (https://developers.google.com/recaptcha/)
+               es un servicio dinámico de detección de amenazas y mitigación anti-bot. Google actualiza
+               periódicamente el cargador 'api.js' y sus módulos internos para contrarrestar nuevas técnicas de evasión.
+            2. Incompatibilidad de SRI estático: Google no proporciona ni garantiza un hash SHA-384 fijo. Asignar un hash
+               estático provocaría el bloqueo inmediato de la biblioteca por parte del navegador ante cada rotación de Google.
+            3. Controles compensatorios de seguridad implementados:
+               a) Content-Security-Policy (CSP) estricta: script-src restringido exclusivamente a 'self', https://www.google.com/recaptcha/ y https://www.gstatic.com/recaptcha/ sin 'unsafe-eval'.
+               b) Cifrado en tránsito obligatorio: HTTPS / TLS con HSTS (Strict-Transport-Security: max-age=31536000).
+               c) Verificación backend obligatoria: Validación server-to-server en RecaptchaService mediante el endpoint oficial siteverify con análisis de score, acción y hostname.
+        -->
         <script src="https://www.google.com/recaptcha/api.js?render=@ViewBag.RecaptchaSiteKey" async defer></script>
     }
 
