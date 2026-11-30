@@ -17,31 +17,11 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
             integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"
             crossorigin="anonymous"></script>
-    <!-- 
-        CLOUDFLARE TURNSTILE API - EXCEPCIÓN TÉCNICA SRI (OWASP ZAP Regla 90003):
-        1. Limitación del proveedor: Cloudflare Turnstile (https://developers.cloudflare.com/turnstile/)
-           no provee ni garantiza un hash SRI estable para api.js. Al ser un servicio activo de mitigación
-           anti-bot, el script se actualiza y recompila dinámicamente en los servidores de Cloudflare.
-           Fijar un hash integrity estático causará fallos de verificación y bloqueo del script (DoS en
-           autenticación) en cuanto Cloudflare actualice el archivo en su red.
-        2. Distinción de controles de seguridad (CSP vs SRI):
-           - SRI (Subresource Integrity) valida la integridad criptográfica del contenido del archivo mediante hash.
-           - CSP (Content Security Policy) no valida la integridad criptográfica del contenido, sino que restringe
-             estrictamente los orígenes permitidos de descarga y ejecución.
-        3. Controles compensatorios activos:
-           a) CSP en Program.cs acotada según la guía oficial de Cloudflare:
-              script-src, frame-src, connect-src e img-src limitados a 'https://challenges.cloudflare.com'.
-           b) Conexión cifrada HTTPS obligatoria con TLS y HSTS para prevenir alteración en tránsito (MITM).
-           c) Validación server-to-server en TurnstileService mediante el endpoint oficial siteverify.
-        4. Riesgo residual aceptado: Si la infraestructura de Cloudflare fuese vulnerada o sirviese código no deseado
-           desde su propio dominio, el navegador lo ejecutaría al provenir del origen autorizado por CSP.
-        5. Alcance estricto: Esta excepción aplica única y exclusivamente a api.js de Turnstile. Todas las demás
-           dependencias externas estáticas (Bootstrap, Bootstrap Icons, QRCode, etc.) mantienen su atributo integrity.
-    -->
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-            async
-            defer>
-    </script>
+    @if (!string.IsNullOrEmpty(ViewBag.RecaptchaSiteKey as string))
+    {
+        <!-- GOOGLE reCAPTCHA v3 API: Carga oficial para protección anti-bot basada en puntuación -->
+        <script src="https://www.google.com/recaptcha/api.js?render=@ViewBag.RecaptchaSiteKey" async defer></script>
+    }
     <link rel="stylesheet" href="~/css/iniciar-sesion.css" asp-append-version="true" />
 </head>
 
@@ -126,11 +106,10 @@
                     </button>
                 </div>
 
-                @if (!string.IsNullOrEmpty(ViewBag.TurnstileSiteKey as string))
+                @if (!string.IsNullOrEmpty(ViewBag.RecaptchaSiteKey as string))
                 {
-                    <div class="mb-3 d-flex justify-content-center">
-                        <div class="cf-turnstile" data-sitekey="@ViewBag.TurnstileSiteKey" data-appearance="interaction-only" data-theme="light" data-language="es"></div>
-                    </div>
+                    <input type="hidden" id="g-recaptcha-response" name="g-recaptcha-response" value="" />
+                    <div id="recaptchaSiteKeyData" data-sitekey="@ViewBag.RecaptchaSiteKey" style="display:none;"></div>
                 }
 
                 <div class="d-grid gap-2 mb-3">

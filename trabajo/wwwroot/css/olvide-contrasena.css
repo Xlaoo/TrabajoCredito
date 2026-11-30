@@ -672,7 +672,7 @@
    CLASES AUXILIARES PARA REEMPLAZO DE ESTILOS INLINE (CSP ESTRICTA)
    ==================================================================== */
 
-.turnstile-center-wrap {
+.recaptcha-center-wrap {
     display: flex;
     justify-content: center;
 }

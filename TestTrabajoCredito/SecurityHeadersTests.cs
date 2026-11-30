@@ -56,8 +56,8 @@ namespace TestTrabajoCredito
                 path.StartsWith("/Analista/VerSolicitud/", StringComparison.OrdinalIgnoreCase);
 
             string scriptSrc = esRutaEstricta
-                ? "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com; "
-                : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com; ";
+                ? "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
+                : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; ";
 
             string styleSrc = esRutaEstricta
                 ? "style-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
@@ -67,10 +67,10 @@ namespace TestTrabajoCredito
                 "default-src 'self'; " +
                 scriptSrc +
                 styleSrc +
-                "img-src 'self' data: blob: https://cdn-icons-png.flaticon.com https://challenges.cloudflare.com; " +
+                "img-src 'self' data: blob: https://cdn-icons-png.flaticon.com https://www.google.com/recaptcha/ https://www.gstatic.com/; " +
                 "font-src 'self' data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com; " +
-                "connect-src 'self' https://challenges.cloudflare.com; " +
-                "frame-src 'self' https://challenges.cloudflare.com; " +
+                "connect-src 'self' https://www.google.com/recaptcha/; " +
+                "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; " +
                 "frame-ancestors 'none'; " +
                 "media-src 'self' blob:; " +
                 "object-src 'none'; " +
@@ -172,25 +172,25 @@ namespace TestTrabajoCredito
                     return headers["X-Permitted-Cross-Domain-Policies"].ToString();
                 });
 
-            // 7. Content-Security-Policy: Directiva activa con orígenes permitidos sin comodines de esquema (Cloudflare, CDNs, 'self')
+            // 7. Content-Security-Policy: Directiva activa con orígenes permitidos sin comodines de esquema (Google reCAPTCHA, CDNs, 'self')
             await runner.EvaluarAsync(
-                nombreEscenario: "CSP activa y segura sin comodines en connect-src (Cloudflare, CDNs, unsafe-eval)",
+                nombreEscenario: "CSP activa y segura sin comodines en connect-src (Google reCAPTCHA, CDNs, unsafe-eval)",
                 datoEntrada: "Inspección de directivas CSP (script-src, connect-src, frame-src, media-src)",
-                esperado: "TurnstileOk: True, BootstrapCdnOk: True, SinWildcardWs: True, MediaBlobOk: True, FrameAncestorsNone: True, FontsGstaticOk: True",
+                esperado: "RecaptchaOk: True, BootstrapCdnOk: True, SinWildcardWs: True, MediaBlobOk: True, FrameAncestorsNone: True, FontsGstaticOk: True",
                 accionAsync: async () =>
                 {
                     var ctx = new DefaultHttpContext();
                     var headers = await EjecutarMiddlewareSeguridadAsync(ctx);
                     string csp = headers["Content-Security-Policy"].ToString();
 
-                    bool turnstileOk = csp.Contains("https://challenges.cloudflare.com");
+                    bool recaptchaOk = csp.Contains("https://www.google.com/recaptcha/") && csp.Contains("https://www.gstatic.com/recaptcha/");
                     bool cdnOk = csp.Contains("https://cdn.jsdelivr.net") && csp.Contains("https://cdnjs.cloudflare.com");
-                    bool sinWildcardWs = !csp.Contains("wss:") && !csp.Contains("ws:") && csp.Contains("connect-src 'self' https://challenges.cloudflare.com;");
+                    bool sinWildcardWs = !csp.Contains("wss:") && !csp.Contains("ws:") && csp.Contains("connect-src 'self' https://www.google.com/recaptcha/;");
                     bool mediaBlobOk = csp.Contains("media-src 'self' blob:");
                     bool frameAncestorsNone = csp.Contains("frame-ancestors 'none'");
                     bool fontsGstaticOk = csp.Contains("font-src 'self' data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com;");
 
-                    return $"TurnstileOk: {turnstileOk}, BootstrapCdnOk: {cdnOk}, SinWildcardWs: {sinWildcardWs}, MediaBlobOk: {mediaBlobOk}, FrameAncestorsNone: {frameAncestorsNone}, FontsGstaticOk: {fontsGstaticOk}";
+                    return $"RecaptchaOk: {recaptchaOk}, BootstrapCdnOk: {cdnOk}, SinWildcardWs: {sinWildcardWs}, MediaBlobOk: {mediaBlobOk}, FrameAncestorsNone: {frameAncestorsNone}, FontsGstaticOk: {fontsGstaticOk}";
                 });
 
             // 8. HSTS (Strict-Transport-Security) cuando la solicitud proviene de HTTPS o proxy Northflank

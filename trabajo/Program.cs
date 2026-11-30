@@ -286,7 +286,7 @@ builder.Services.AddDbContext<UsuarioContext>(options =>
 builder.Services.AddScoped<IusuarioServices, UsuariService>();
 builder.Services.AddScoped<IServicioEvaluacionCrediticia, ServicioEvaluacionCrediticia>();
 builder.Services.AddSingleton<ServicioEmbeddingVoz>();
-builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
+builder.Services.AddHttpClient<IRecaptchaService, RecaptchaService>();
 
 // ==========================================
 // AUTENTICACIÓN POR COOKIES + RBAC (ClaimTypes.Role)
@@ -462,8 +462,8 @@ app.Use(async (context, next) =>
         path.StartsWith("/Administrador/", StringComparison.OrdinalIgnoreCase);
 
     string scriptSrc = esRutaEstricta
-        ? "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com; "
-        : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com; ";
+        ? "script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
+        : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; ";
 
     string styleSrc = esRutaEstricta
         ? "style-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
@@ -473,10 +473,10 @@ app.Use(async (context, next) =>
         "default-src 'self'; " +
         scriptSrc +
         styleSrc +
-        "img-src 'self' data: blob: https://cdn-icons-png.flaticon.com https://challenges.cloudflare.com; " +
+        "img-src 'self' data: blob: https://cdn-icons-png.flaticon.com https://www.google.com/recaptcha/ https://www.gstatic.com/; " +
         "font-src 'self' data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com; " +
-        "connect-src 'self' https://challenges.cloudflare.com; " +
-        "frame-src 'self' https://challenges.cloudflare.com; " +
+        "connect-src 'self' https://www.google.com/recaptcha/; " +
+        "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; " +
         "frame-ancestors 'none'; " +
         "media-src 'self' blob:; " +
         "object-src 'none'; " +

@@ -99,12 +99,30 @@
             return;
         }
 
-        const turnstileInput = document.querySelector('[name="cf-turnstile-response"]');
-        const turnstileToken = turnstileInput ? turnstileInput.value : "";
-        const turnstileDiv = document.getElementById("cf-turnstile-recuperacion");
-        if (turnstileDiv && !turnstileToken) {
-            mostrarMensaje("Verificación de seguridad pendiente. Por favor espera un momento...", false);
-            return;
+        let tokenRecaptcha = "";
+        const dataRecaptcha = document.getElementById("recaptchaSiteKeyData");
+        const siteKeyRecaptcha = dataRecaptcha ? dataRecaptcha.getAttribute("data-sitekey") : "";
+
+        if (siteKeyRecaptcha && typeof grecaptcha !== "undefined") {
+            try {
+                tokenRecaptcha = await new Promise(function (resolve) {
+                    grecaptcha.ready(function () {
+                        grecaptcha.execute(siteKeyRecaptcha, { action: "recuperar_clave" })
+                            .then(function (token) { resolve(token || ""); })
+                            .catch(function (err) {
+                                console.warn("Error al ejecutar Google reCAPTCHA:", err);
+                                resolve("");
+                            });
+                    });
+                });
+            } catch (eRecaptcha) {
+                console.warn("Excepción al obtener token reCAPTCHA:", eRecaptcha);
+            }
+        }
+
+        const recaptchaInput = document.querySelector('[name="g-recaptcha-response"]');
+        if (recaptchaInput) {
+            recaptchaInput.value = tokenRecaptcha;
         }
 
         const textoOriginal = boton.innerHTML;
@@ -116,8 +134,8 @@
             datos.append("dni", dni);
             datos.append("correo", correo);
 
-            if (turnstileToken) {
-                datos.append("cf-turnstile-response", turnstileToken);
+            if (tokenRecaptcha) {
+                datos.append("g-recaptcha-response", tokenRecaptcha);
             }
 
             const respuesta = await fetch("/Login/SolicitarRecuperacion", {
@@ -131,8 +149,9 @@
             const resultado = await respuesta.json();
 
             if (!resultado.ok) {
-                if (typeof turnstile !== "undefined") {
-                    try { turnstile.reset(); } catch (e) {}
+                const recaptchaInputErr = document.querySelector('[name="g-recaptcha-response"]');
+                if (recaptchaInputErr) {
+                    recaptchaInputErr.value = "";
                 }
 
                 mostrarMensaje(resultado.mensaje, false);

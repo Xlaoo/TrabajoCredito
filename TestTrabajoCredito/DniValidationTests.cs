@@ -27,9 +27,9 @@ namespace TestTrabajoCredito
         private LoginController CrearControlador(UsuarioContext context)
         {
             var mockUsuarioService = new Mock<IusuarioServices>();
-            var mockTurnstile = new Mock<ITurnstileService>();
-            mockTurnstile.Setup(t => t.ValidarTokenAsync(It.IsAny<string>(), It.IsAny<string>()))
-                .ReturnsAsync(new TurnstileVerificationResult { Valido = true });
+            var mockRecaptcha = new Mock<IRecaptchaService>();
+            mockRecaptcha.Setup(t => t.ValidarTokenAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(new RecaptchaVerificationResult { Valido = true });
 
             var mockConfig = new Mock<IConfiguration>();
             var mockEmbeddingVoz = (ServicioEmbeddingVoz)RuntimeHelpers.GetUninitializedObject(typeof(ServicioEmbeddingVoz));
@@ -39,7 +39,7 @@ namespace TestTrabajoCredito
                 context,
                 mockEmbeddingVoz,
                 mockConfig.Object,
-                mockTurnstile.Object
+                mockRecaptcha.Object
             );
 
             var httpContext = new DefaultHttpContext();

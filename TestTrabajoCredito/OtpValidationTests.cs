@@ -31,7 +31,7 @@ namespace TestTrabajoCredito
             var context = new UsuarioContext(options);
 
             var mockUsuarioService = new Mock<IusuarioServices>();
-            var mockTurnstile = new Mock<ITurnstileService>();
+            var mockRecaptcha = new Mock<IRecaptchaService>();
             var mockConfig = new Mock<IConfiguration>();
             var mockEmbeddingVoz = (ServicioEmbeddingVoz)RuntimeHelpers.GetUninitializedObject(typeof(ServicioEmbeddingVoz));
 
@@ -40,7 +40,7 @@ namespace TestTrabajoCredito
                 context,
                 mockEmbeddingVoz,
                 mockConfig.Object,
-                mockTurnstile.Object
+                mockRecaptcha.Object
             );
 
             var session = new TestSession();

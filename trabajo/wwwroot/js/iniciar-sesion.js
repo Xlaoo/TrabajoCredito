@@ -2011,16 +2011,6 @@
                         mensaje.style.display = "none";
                     }
 
-                    const turnstileInput = formulario.querySelector('[name="cf-turnstile-response"]');
-                    if (window.turnstile && turnstileInput && !turnstileInput.value) {
-                        if (mensaje) {
-                            mensaje.style.display = "block";
-                            mensaje.className = "alert alert-warning mt-3";
-                            mensaje.innerText = "Verificación de seguridad pendiente. Por favor espera un momento...";
-                        }
-                        return;
-                    }
-
                     if (boton) {
                         boton.disabled = true;
                         boton.innerHTML =
@@ -2028,8 +2018,36 @@
                     }
 
                     try {
+                        let tokenRecaptcha = "";
+                        const dataRecaptcha = document.getElementById("recaptchaSiteKeyData");
+                        const siteKeyRecaptcha = dataRecaptcha ? dataRecaptcha.getAttribute("data-sitekey") : "";
+
+                        if (siteKeyRecaptcha && typeof grecaptcha !== "undefined") {
+                            try {
+                                tokenRecaptcha = await new Promise(function (resolve) {
+                                    grecaptcha.ready(function () {
+                                        grecaptcha.execute(siteKeyRecaptcha, { action: "iniciar_sesion" })
+                                            .then(function (token) { resolve(token || ""); })
+                                            .catch(function (err) {
+                                                console.warn("Error al ejecutar Google reCAPTCHA:", err);
+                                                resolve("");
+                                            });
+                                    });
+                                });
+                            } catch (eRecaptcha) {
+                                console.warn("Excepción al obtener token reCAPTCHA:", eRecaptcha);
+                            }
+                        }
+
+                        const recaptchaInput = formulario.querySelector('[name="g-recaptcha-response"]');
+                        if (recaptchaInput) {
+                            recaptchaInput.value = tokenRecaptcha;
+                        }
 
                         const datos = new FormData(formulario);
+                        if (tokenRecaptcha && !datos.has("g-recaptcha-response")) {
+                            datos.append("g-recaptcha-response", tokenRecaptcha);
+                        }
 
                         const respuesta = await fetch(formulario.action, {
                             method: "POST",
@@ -2066,8 +2084,9 @@
 
                                 if (!resultado.ok) {
 
-            if (window.turnstile) {
-                try { turnstile.reset(); } catch (e) {}
+            const recaptchaInputErr = formulario.querySelector('[name="g-recaptcha-response"]');
+            if (recaptchaInputErr) {
+                recaptchaInputErr.value = "";
             }
 
             if (resultado.bloqueado === true) {

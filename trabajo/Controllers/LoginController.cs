@@ -237,20 +237,20 @@ namespace trabajo.Controllers
         private static readonly object _lockRenovacionVoz = new object();
 
         private readonly IConfiguration _configuration;
-        private readonly ITurnstileService _turnstileService;
+        private readonly IRecaptchaService _recaptchaService;
 
         public LoginController(
             IusuarioServices usuarioService,
             UsuarioContext context,
             ServicioEmbeddingVoz servicioEmbeddingVoz,
             IConfiguration configuration,
-            ITurnstileService turnstileService)
+            IRecaptchaService recaptchaService)
         {
             _UsuarioService = usuarioService;
             _Context = context;
             _ServicioEmbeddingVoz = servicioEmbeddingVoz;
             _configuration = configuration;
-            _turnstileService = turnstileService;
+            _recaptchaService = recaptchaService;
         }
 
         [AllowAnonymous]
@@ -300,7 +300,7 @@ namespace trabajo.Controllers
         [AllowAnonymous]
         public IActionResult Registro()
         {
-            ViewBag.TurnstileSiteKey = _turnstileService.ObtenerSiteKey();
+            ViewBag.RecaptchaSiteKey = _recaptchaService.ObtenerSiteKey();
             return View();
         }
         [HttpPost]
@@ -312,17 +312,17 @@ namespace trabajo.Controllers
     IFormFile? audio)
         {
             // ==========================================
-            // VERIFICACIÓN DE SEGURIDAD CAPTCHA (TURNSTILE)
+            // VERIFICACIÓN DE SEGURIDAD CAPTCHA (GOOGLE RECAPTCHA)
             // ==========================================
-            string? turnstileToken = Request.Form["cf-turnstile-response"].FirstOrDefault();
+            string? recaptchaToken = Request.Form["g-recaptcha-response"].FirstOrDefault();
             string? ipRemota = HttpContext.Connection.RemoteIpAddress?.ToString();
-            var resTurnstile = await _turnstileService.ValidarTokenAsync(turnstileToken, ipRemota);
-            if (!resTurnstile.Valido)
+            var resRecaptcha = await _recaptchaService.ValidarTokenAsync(recaptchaToken, "registro", ipRemota);
+            if (!resRecaptcha.Valido)
             {
                 return Json(new
                 {
                     ok = false,
-                    mensaje = resTurnstile.Mensaje
+                    mensaje = resRecaptcha.Mensaje
                 });
             }
 
@@ -612,7 +612,7 @@ namespace trabajo.Controllers
                 ViewBag.IntentosRestantes = Math.Max(0, MAX_INTENTOS_LOGIN - intentosActuales);
             }
 
-            ViewBag.TurnstileSiteKey = _turnstileService.ObtenerSiteKey();
+            ViewBag.RecaptchaSiteKey = _recaptchaService.ObtenerSiteKey();
 
             return View();
         }
@@ -636,12 +636,12 @@ namespace trabajo.Controllers
                     });
                 }
                 // ==========================================
-                // VERIFICACIÓN DE SEGURIDAD CAPTCHA (TURNSTILE)
+                // VERIFICACIÓN DE SEGURIDAD CAPTCHA (GOOGLE RECAPTCHA)
                 // ==========================================
-                string? turnstileToken = Request.Form["cf-turnstile-response"].FirstOrDefault();
+                string? recaptchaToken = Request.Form["g-recaptcha-response"].FirstOrDefault();
                 string? ipRemota = HttpContext.Connection.RemoteIpAddress?.ToString();
-                var resTurnstile = await _turnstileService.ValidarTokenAsync(turnstileToken, ipRemota);
-                if (!resTurnstile.Valido)
+                var resRecaptcha = await _recaptchaService.ValidarTokenAsync(recaptchaToken, "iniciar_sesion", ipRemota);
+                if (!resRecaptcha.Valido)
                 {
                     int intentosActuales = ObtenerIntentosFallidosActuales(dni);
                     return Json(new
@@ -649,7 +649,7 @@ namespace trabajo.Controllers
                         ok = false,
                         bloqueado = false,
                         intentosRestantes = Math.Max(0, MAX_INTENTOS_LOGIN - intentosActuales),
-                        mensaje = resTurnstile.Mensaje
+                        mensaje = resRecaptcha.Mensaje
                     });
                 }
                 // ==========================================
@@ -2072,7 +2072,7 @@ namespace trabajo.Controllers
             }
 
             ViewBag.RecuperacionValidada = validado;
-            ViewBag.TurnstileSiteKey = _turnstileService.ObtenerSiteKey();
+            ViewBag.RecaptchaSiteKey = _recaptchaService.ObtenerSiteKey();
 
             if (validado)
             {
@@ -2108,17 +2108,17 @@ namespace trabajo.Controllers
             try
             {
                 // ==========================================
-                // VERIFICACIÓN DE SEGURIDAD CAPTCHA (TURNSTILE)
+                // VERIFICACIÓN DE SEGURIDAD CAPTCHA (GOOGLE RECAPTCHA)
                 // ==========================================
-                string? turnstileToken = Request.Form["cf-turnstile-response"].FirstOrDefault();
+                string? recaptchaToken = Request.Form["g-recaptcha-response"].FirstOrDefault();
                 string? ipRemota = HttpContext.Connection.RemoteIpAddress?.ToString();
-                var resTurnstile = await _turnstileService.ValidarTokenAsync(turnstileToken, ipRemota);
-                if (!resTurnstile.Valido)
+                var resRecaptcha = await _recaptchaService.ValidarTokenAsync(recaptchaToken, "recuperar_clave", ipRemota);
+                if (!resRecaptcha.Valido)
                 {
                     return Json(new
                     {
                         ok = false,
-                        mensaje = resTurnstile.Mensaje
+                        mensaje = resRecaptcha.Mensaje
                     });
                 }
                 // ==========================================

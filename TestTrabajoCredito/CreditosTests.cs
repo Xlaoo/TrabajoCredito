@@ -43,10 +43,10 @@ namespace TestTrabajoCredito
         {
             var mockUsuarioService = new Mock<IusuarioServices>();
             var mockConfig = new Mock<IConfiguration>();
-            var mockTurnstile = new Mock<ITurnstileService>();
+            var mockRecaptcha = new Mock<IRecaptchaService>();
             var servicioVoz = (ServicioEmbeddingVoz)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ServicioEmbeddingVoz));
 
-            var controller = new LoginController(mockUsuarioService.Object, context, servicioVoz, mockConfig.Object, mockTurnstile.Object);
+            var controller = new LoginController(mockUsuarioService.Object, context, servicioVoz, mockConfig.Object, mockRecaptcha.Object);
 
             var claims = new List<Claim>
             {
