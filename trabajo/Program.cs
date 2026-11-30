@@ -94,13 +94,28 @@ if (FirebaseApp.DefaultInstance == null)
 //      o NORTHFLANK_PROXY_IP (admitiendo notación CIDR como "10.56.0.0/16" o IPs individuales).
 //   5. Se registra soporte para IPv4-mapped IPv6 (::ffff:10.56.x.x) característico de sockets dual-stack en Linux.
 // ==========================================
+// ==========================================
+// REDIRECCIÓN HTTPS Y PUERTO 443 EXPLÍCITO (NORTHFLANK / REVERSE PROXY EN PRODUCCIÓN)
+// En producción (Northflank), especifica el puerto 443 del Ingress SSL para evitar
+// la advertencia 'Failed to determine the https port for redirect'.
+// En desarrollo local (Development), se omite para permitir el tráfico HTTP directo (ej. 5280).
+// ==========================================
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHttpsRedirection(options =>
+    {
+        options.HttpsPort = 443;
+        options.RedirectStatusCode = StatusCodes.Status308PermanentRedirect;
+    });
+}
+
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders =
         ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
-    // Un único nivel de proxy (Ingress de Northflank -> Contenedor Kestrel)
-    options.ForwardLimit = 1;
+    // Permitir hasta 2 saltos (Edge Load Balancer -> Ingress de Northflank -> Contenedor Kestrel)
+    options.ForwardLimit = 2;
 
     // Limpiar proxies por defecto para configuración explícita y verificada
     options.KnownNetworks.Clear();
@@ -110,12 +125,28 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Add(System.Net.IPAddress.Loopback);      // 127.0.0.1
     options.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);  // ::1
 
-    // 2. Subred mínima verificada del clúster de Northflank (10.56.0.0/16)
-    // Cubre de forma permanente todos los ingress pods y nodos del clúster (10.56.141.194, 10.56.142.134, etc.)
-    // ante reinicios, reemplazos de pods o nuevos despliegues de Kubernetes.
-    var clusterSubnet = System.Net.IPAddress.Parse("10.56.0.0");
-    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(clusterSubnet, 16));
-    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(clusterSubnet.MapToIPv6(), 16 + 96));
+    // 2. Subredes privadas de contenedores y clústeres Kubernetes/Northflank (RFC 1918)
+    // Cubre de forma permanente cualquier IP asignada por el scheduler de Kubernetes o Ingress de Northflank:
+    // 10.0.0.0/8 (incluye 10.56.x.x, 10.244.x.x, etc.)
+    // 172.16.0.0/12 (redes Docker/Kubernetes)
+    // 192.168.0.0/16
+    // 127.0.0.0/8
+    var subredesPrivadas = new[]
+    {
+        (System.Net.IPAddress.Parse("10.0.0.0"), 8),
+        (System.Net.IPAddress.Parse("172.16.0.0"), 12),
+        (System.Net.IPAddress.Parse("192.168.0.0"), 16),
+        (System.Net.IPAddress.Parse("127.0.0.0"), 8)
+    };
+
+    foreach (var (ip, prefijo) in subredesPrivadas)
+    {
+        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(ip, prefijo));
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(ip.MapToIPv6(), prefijo + 96));
+        }
+    }
 
     // 3. Subredes o proxies adicionales configurados vía variable de entorno
     var proxyEnv = builder.Configuration["NORTHFLANK_PROXY_NETWORK"]
@@ -174,37 +205,72 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // ==========================================
 // DATA PROTECTION — PERSISTENCIA DE CLAVES
 // En Northflank, las claves de Data Protection se pierden
-// al reiniciar el contenedor si no se persisten.
-// Solución: leer la ruta de persistencia desde la variable
-// de entorno DATA_PROTECTION_KEY_PATH.
+// al reiniciar el contenedor si no se persisten en un volumen.
 //
-// Para habilitarlo en Northflank:
-//   1. Configurar un volumen persistente montado en, p.ej., /app/dpkeys
-//   2. Agregar la variable de entorno:
-//      DATA_PROTECTION_KEY_PATH=/app/dpkeys
-//
-// Sin la variable, la app funciona pero las cookies se invalidan
-// en cada reinicio del contenedor (los usuarios deben volver a iniciar sesión).
+// Fuentes de configuración evaluadas en orden de prioridad:
+//   1. Variables de entorno: DATA_PROTECTION_KEY_PATH, DATA_PROTECTION_KEYS_PATH, DataProtection__KeyPath, DataProtection:KeyPath
+//   2. Volúmenes montados comunes de Northflank/Linux: /app/dpkeys, /var/dpkeys
+//   3. Entorno de Desarrollo (localhost): Carpeta .dpkeys dentro de ContentRootPath
 // ==========================================
-var dataProtectionKeyPath = builder.Configuration["DATA_PROTECTION_KEY_PATH"]
-    ?? Environment.GetEnvironmentVariable("DATA_PROTECTION_KEY_PATH");
+string? dataProtectionKeyPath = builder.Configuration["DATA_PROTECTION_KEY_PATH"]
+    ?? Environment.GetEnvironmentVariable("DATA_PROTECTION_KEY_PATH")
+    ?? builder.Configuration["DATA_PROTECTION_KEYS_PATH"]
+    ?? Environment.GetEnvironmentVariable("DATA_PROTECTION_KEYS_PATH")
+    ?? builder.Configuration["DataProtection:KeyPath"]
+    ?? builder.Configuration["DataProtection__KeyPath"]
+    ?? Environment.GetEnvironmentVariable("DataProtection__KeyPath");
 
+if (string.IsNullOrWhiteSpace(dataProtectionKeyPath))
+{
+    if (Directory.Exists("/app/dpkeys"))
+    {
+        dataProtectionKeyPath = "/app/dpkeys";
+    }
+    else if (Directory.Exists("/var/dpkeys"))
+    {
+        dataProtectionKeyPath = "/var/dpkeys";
+    }
+    else if (builder.Environment.IsDevelopment())
+    {
+        dataProtectionKeyPath = Path.Combine(builder.Environment.ContentRootPath, ".dpkeys");
+    }
+}
+
+DirectoryInfo? dpKeyDir = null;
 if (!string.IsNullOrWhiteSpace(dataProtectionKeyPath))
 {
-    var keyDir = new DirectoryInfo(dataProtectionKeyPath);
-    if (!keyDir.Exists) keyDir.Create();
-    builder.Services.AddDataProtection()
-        .PersistKeysToFileSystem(keyDir)
-        .SetApplicationName("CrediPlus");
+    try
+    {
+        dpKeyDir = new DirectoryInfo(dataProtectionKeyPath);
+        if (!dpKeyDir.Exists)
+        {
+            dpKeyDir.Create();
+        }
+
+        // Prueba de escritura preventiva para verificar permisos de lectura/escritura en el volumen
+        var testPath = Path.Combine(dpKeyDir.FullName, ".write_permission_test");
+        File.WriteAllText(testPath, DateTime.UtcNow.ToString("O"));
+        File.Delete(testPath);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[ADVERTENCIA DATA PROTECTION] Error al verificar/crear ruta de persistencia '{dataProtectionKeyPath}': {ex.Message}. Se usará almacenamiento efímero como fallback seguro.");
+        dpKeyDir = null;
+    }
+}
+
+var dpBuilder = builder.Services.AddDataProtection()
+    .SetApplicationName("CrediPlus")
+    .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
+
+if (dpKeyDir != null && dpKeyDir.Exists)
+{
+    dpBuilder.PersistKeysToFileSystem(dpKeyDir);
+    Console.WriteLine($"[DATA PROTECTION] Persistencia de claves activa y verificada en: '{dpKeyDir.FullName}'.");
 }
 else
 {
-    // Sin volumen persistente: advertencia, las claves son efímeras.
-    Console.WriteLine("[ADVERTENCIA] DATA_PROTECTION_KEY_PATH no configurada. " +
-        "Las claves de protección de datos son efímeras: las cookies se invalidan " +
-        "en cada reinicio del contenedor. Configura un volumen en Northflank.");
-    builder.Services.AddDataProtection()
-        .SetApplicationName("CrediPlus");
+    Console.WriteLine("[ADVERTENCIA DATA PROTECTION] Almacenamiento efímero en uso. Para evitar invalidación de sesiones tras reinicios en Northflank, monta un volumen persistente en /app/dpkeys y define DATA_PROTECTION_KEY_PATH=/app/dpkeys.");
 }
 
 // ==========================================
@@ -241,6 +307,7 @@ builder.Services.AddDistributedMemoryCache();
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "RequestVerificationToken";
+    options.Cookie.Name = ".CrediPlus.Antiforgery";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
@@ -254,8 +321,10 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromMinutes(10);
+    options.Cookie.Name = ".CrediPlus.Session";
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
     // Localhost: SameAsRequest (funciona con HTTP).
     // Producción (Northflank): Always (solo HTTPS).
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
@@ -368,6 +437,19 @@ var app = builder.Build();
 // ==========================================
 app.UseForwardedHeaders();
 
+if (app.Environment.IsDevelopment())
+{
+    // En desarrollo local, emitir cabeceras que impiden el cacheo de redirecciones
+    // e instruyen al navegador a purgar cualquier redirección previa guardada en caché.
+    app.Use(async (context, next) =>
+    {
+        context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+        context.Response.Headers["Pragma"] = "no-cache";
+        context.Response.Headers["Clear-Site-Data"] = "\"cache\"";
+        await next();
+    });
+}
+
 // Log de diagnóstico pasivo (no altera el esquema de la petición ni debilita la seguridad)
 // Permite identificar con certeza en los logs de Northflank la IP exacta del Ingress
 // para configurarla en NORTHFLANK_PROXY_IP sin necesidad de adivinar ni inventar valores.
@@ -395,9 +477,8 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
-
-app.UseHttpsRedirection();
 
 // ==========================================
 // CABECERAS DE SEGURIDAD HTTP CONTROLADAS (OWASP / Northflank)
@@ -466,8 +547,8 @@ app.Use(async (context, next) =>
         : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; ";
 
     string styleSrc = esRutaEstricta
-        ? "style-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-        : "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; ";
+        ? "style-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+        : "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; ";
 
     headers["Content-Security-Policy"] = 
         "default-src 'self'; " +

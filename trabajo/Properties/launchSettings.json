@@ -9,12 +9,23 @@
     }
   },
   "profiles": {
+    "trabajo": {
+      "commandName": "Project",
+      "workingDirectory": ".",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:5280",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_PREVENTHOSTINGSTARTUP": "true"
+      }
+    },
     "http": {
       "commandName": "Project",
       "workingDirectory": ".",
       "dotnetRunMessages": true,
       "launchBrowser": true,
-      "applicationUrl": "http://0.0.0.0:5280",
+      "applicationUrl": "http://localhost:5280",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_PREVENTHOSTINGSTARTUP": "true"
@@ -25,7 +36,7 @@
       "workingDirectory": ".",
       "dotnetRunMessages": true,
       "launchBrowser": true,
-      "applicationUrl": "http://0.0.0.0:5280",
+      "applicationUrl": "http://localhost:5280",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "ASPNETCORE_PREVENTHOSTINGSTARTUP": "true"

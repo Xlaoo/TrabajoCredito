@@ -345,6 +345,35 @@ namespace TestTrabajoCredito
                     return !res.Valido ? $"Rechazado: {res.Mensaje}" : "Aceptado";
                 });
 
+            // 15. Compatibilidad de variables de entorno de Northflank (Recaptcha__SiteKey, Recaptcha__SecretKey, Recaptcha__ScoreMinimo)
+            runner.Evaluar(
+                nombreEscenario: "Soporte de sintaxis de variables de entorno Northflank/Docker (Recaptcha__*)",
+                datoEntrada: "Recaptcha__SiteKey='6LeNorthflankSiteKey', Recaptcha__SecretKey='6LeNorthflankSecret', Recaptcha__ScoreMinimo='0.7'",
+                esperado: "Configurado: True, SiteKey: '6LeNorthflankSiteKey', ScoreMinimo: 0.70",
+                accion: () =>
+                {
+                    var configData = new Dictionary<string, string?>
+                    {
+                        { "Recaptcha__SiteKey", "6LeNorthflankSiteKey" },
+                        { "Recaptcha__SecretKey", "6LeNorthflankSecret" },
+                        { "Recaptcha__ScoreMinimo", "0.7" }
+                    };
+
+                    var configuration = new ConfigurationBuilder()
+                        .AddInMemoryCollection(configData)
+                        .Build();
+
+                    var mockEnv = new Mock<IWebHostEnvironment>();
+                    mockEnv.Setup(e => e.EnvironmentName).Returns("Production");
+
+                    var httpMock = new Mock<HttpMessageHandler>();
+                    var httpClient = new HttpClient(httpMock.Object);
+                    var logger = NullLogger<RecaptchaService>.Instance;
+
+                    var service = new RecaptchaService(httpClient, configuration, mockEnv.Object, logger);
+                    return $"Configurado: {service.EstaConfigurado()}, SiteKey: '{service.ObtenerSiteKey()}', ScoreMinimo: {service.ObtenerScoreMinimo():F2}";
+                });
+
             runner.VerificarTodosAprobados();
         }
     }

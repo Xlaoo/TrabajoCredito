@@ -37,21 +37,36 @@ namespace trabajo.Service
             _environment = environment;
             _logger = logger;
 
-            // Leer configuración desde variables de entorno (Northflank/Docker) o appsettings.json/user-secrets
-            _siteKey = _configuration["RECAPTCHA_SITE_KEY"]
-                       ?? _configuration["Recaptcha:SiteKey"]
-                       ?? string.Empty;
+            // Leer configuración con máxima resiliencia ante variantes de nombres (Northflank/Docker/Kubernetes/appsettings)
+            _siteKey = ObtenerValorConfiguracion(
+                "Recaptcha:SiteKey",
+                "Recaptcha__SiteKey",
+                "RECAPTCHA_SITE_KEY",
+                "RECAPTCHA__SITE_KEY",
+                "Recaptcha:Site_Key",
+                "Recaptcha__Site_Key");
 
-            _secretKey = _configuration["RECAPTCHA_SECRET_KEY"]
-                         ?? _configuration["Recaptcha:SecretKey"]
-                         ?? string.Empty;
+            _secretKey = ObtenerValorConfiguracion(
+                "Recaptcha:SecretKey",
+                "Recaptcha__SecretKey",
+                "RECAPTCHA_SECRET_KEY",
+                "RECAPTCHA__SECRET_KEY",
+                "Recaptcha:Secret_Key",
+                "Recaptcha__Secret_Key");
 
-            _hostnameEsperado = _configuration["RECAPTCHA_HOSTNAME_ESPERADO"]
-                                ?? _configuration["Recaptcha:HostnameEsperado"]
-                                ?? string.Empty;
+            _hostnameEsperado = ObtenerValorConfiguracion(
+                "Recaptcha:HostnameEsperado",
+                "Recaptcha__HostnameEsperado",
+                "RECAPTCHA_HOSTNAME_ESPERADO",
+                "RECAPTCHA__HOSTNAME_ESPERADO");
 
-            string? scoreConfig = _configuration["RECAPTCHA_SCORE_MINIMO"]
-                                  ?? _configuration["Recaptcha:ScoreMinimo"];
+            string scoreConfig = ObtenerValorConfiguracion(
+                "Recaptcha:ScoreMinimo",
+                "Recaptcha__ScoreMinimo",
+                "RECAPTCHA_SCORE_MINIMO",
+                "RECAPTCHA__SCORE_MINIMO",
+                "Recaptcha:Score_Minimo",
+                "Recaptcha__Score_Minimo");
 
             if (double.TryParse(scoreConfig, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedScore) && parsedScore >= 0.0 && parsedScore <= 1.0)
             {
@@ -61,6 +76,49 @@ namespace trabajo.Service
             {
                 _scoreMinimo = 0.5; // Umbral estándar recomendado por Google para reCAPTCHA v3
             }
+        }
+
+        private string ObtenerValorConfiguracion(params string[] claves)
+        {
+            foreach (var clave in claves)
+            {
+                var valConfig = _configuration[clave];
+                if (!string.IsNullOrWhiteSpace(valConfig))
+                    return valConfig.Trim();
+
+                var valEnv = Environment.GetEnvironmentVariable(clave);
+                if (!string.IsNullOrWhiteSpace(valEnv))
+                    return valEnv.Trim();
+            }
+
+            // Búsqueda insensible a mayúsculas/minúsculas en variables de entorno del sistema operativo (Linux/Windows)
+            try
+            {
+                var envVars = Environment.GetEnvironmentVariables();
+                foreach (var clave in claves)
+                {
+                    string claveNorm = clave.Replace("__", ":");
+                    foreach (System.Collections.DictionaryEntry de in envVars)
+                    {
+                        var k = de.Key?.ToString();
+                        if (k == null) continue;
+                        string kNorm = k.Replace("__", ":");
+                        if (string.Equals(k, clave, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(kNorm, claveNorm, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var v = de.Value?.ToString();
+                            if (!string.IsNullOrWhiteSpace(v))
+                                return v.Trim();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignorar excepciones al enumerar variables
+            }
+
+            return string.Empty;
         }
 
         public string ObtenerSiteKey()

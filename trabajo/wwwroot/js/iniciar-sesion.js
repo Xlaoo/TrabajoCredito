@@ -2025,10 +2025,19 @@
                         if (siteKeyRecaptcha && typeof grecaptcha !== "undefined") {
                             try {
                                 tokenRecaptcha = await new Promise(function (resolve) {
+                                    const timerSeguridad = setTimeout(function () {
+                                        console.warn("Tiempo límite agotado al obtener token de Google reCAPTCHA.");
+                                        resolve("");
+                                    }, 4000);
+
                                     grecaptcha.ready(function () {
                                         grecaptcha.execute(siteKeyRecaptcha, { action: "iniciar_sesion" })
-                                            .then(function (token) { resolve(token || ""); })
+                                            .then(function (token) {
+                                                clearTimeout(timerSeguridad);
+                                                resolve(token || "");
+                                            })
                                             .catch(function (err) {
+                                                clearTimeout(timerSeguridad);
                                                 console.warn("Error al ejecutar Google reCAPTCHA:", err);
                                                 resolve("");
                                             });
