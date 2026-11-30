@@ -1,18 +1,25 @@
-// ====================================================================
-// CREDIPLUS - RECUPERACIÓN DE CONTRASEÑA
-// Script modular externo sin dependencias inline para CSP estricta
-// ====================================================================
+/**
+ * ==============================================================================
+ * JAVASCRIPT: RECUPERACIÓN DE CONTRASEÑA (CrediPlus)
+ * Responsabilidad: Manejo del formulario de solicitud de código de recuperación,
+ *                  temporizador interactivo de reenvío de OTP, ejecución asíncrona de Google reCAPTCHA v3
+ *                  y validación de complejidad de la nueva clave en el cliente.
+ * ==============================================================================
+ */
 
 (function () {
     "use strict";
 
+    // Variables de control de temporizador y estado de expiración del código OTP
     let intervaloCodigoRecuperacion = null;
     let segundosCodigoRecuperacion = 0;
 
+    // Función utilitaria para presentar notificaciones visuales de éxito o error al usuario
     function mostrarMensaje(texto, correcto) {
         const mensaje = document.getElementById("mensajeRecuperacion");
         if (!mensaje) return;
 
+        // Renderiza el mensaje y asigna el estilo correspondiente
         mensaje.style.display = "block";
         mensaje.innerHTML = correcto ? "✅ " + texto : "❌ " + texto;
 
@@ -22,6 +29,7 @@
             mensaje.className = "mensaje mensaje-error";
         }
 
+        // Desplaza la vista para enfocar el aviso
         mensaje.scrollIntoView({
             behavior: "smooth",
             block: "center"

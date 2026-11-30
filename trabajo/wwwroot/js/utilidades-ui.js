@@ -1,4 +1,18 @@
 
+/**
+ * =============================================================================
+ * SCRIPT: utilidades-ui.js
+ * MÓDULO: Componentes de Interfaz de Usuario (CrediPlus)
+ * DESCRIPCIÓN: Helpers de interacción para formularios: alternancia de visibilidad
+ * de contraseñas (mostrar/ocultar), limpieza rápida de campos y estados de foco.
+ * =============================================================================
+ */
+
+/**
+ * Alterna el tipo de input entre 'password' y 'text' y conmuta el ícono FontAwesome.
+ * @param {string} inputId - ID del input a modificar.
+ * @param {HTMLElement} boton - Elemento botón disparador.
+ */
 function togglePassword(inputId, boton) {
     if (!inputId || !boton) return;
     const input = document.getElementById(inputId);
@@ -20,6 +34,10 @@ function togglePassword(inputId, boton) {
     }
 }
 
+/**
+ * Limpia el contenido de un campo de entrada y restablece el foco en él.
+ * @param {string} inputId - ID del elemento input a resetear.
+ */
 function clearInput(inputId) {
     const input = document.getElementById(inputId);
     const wrap = input ? input.closest(".input-util-wrap") : null;
@@ -43,6 +61,7 @@ function clearInput(inputId) {
     input.dispatchEvent(new Event("input"));
 }
 
+// Inicialización de escuchadores de eventos para wrappers de campos interactivos
 document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll(".input-util-wrap").forEach(function (wrap) {
         const input = wrap.querySelector("input");

@@ -1,3 +1,12 @@
+@*
+    ==============================================================================
+    VISTA RAZOR: REGISTRO DE USUARIO (CrediPlus)
+    Propósito: Formulario de alta para nuevos clientes con validación estricta en tiempo real.
+    Componentes: Verificación de DNI (8 dígitos), celular peruano (9 dígitos), correos válidos,
+                 política de contraseñas seguras OWASP ASVS (12 caracteres, complejidad),
+                 código de validación por correo OTP y protección contra bots mediante Google reCAPTCHA v3.
+    ==============================================================================
+*@
 @model trabajo.Models.Usuario
 @{
     Layout = null;

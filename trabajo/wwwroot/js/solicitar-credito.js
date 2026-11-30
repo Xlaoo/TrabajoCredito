@@ -1,3 +1,11 @@
+/**
+ * ==============================================================================
+ * JAVASCRIPT: SOLICITUD DE CRÉDITO Y ASISTENTE POR PASOS (CrediPlus)
+ * Responsabilidad: Manejo del flujo guiado por pasos (Wizard), sincronización del slider de montos
+ *                  y plazos con restricciones de incrementos de S/ 500, formateo de importes,
+ *                  validación de listas blancas en métodos de desembolso y confirmación de envío.
+ * ==============================================================================
+ */
 document.addEventListener("DOMContentLoaded", function () {
     const container = document.getElementById("solicitarCreditoContainer");
     if (container) {

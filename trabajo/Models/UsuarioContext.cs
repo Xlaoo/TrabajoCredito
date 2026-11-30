@@ -1,11 +1,20 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using prestamoscreditos.Models;
 using trabajo.Models.ViewModels;
 
 namespace trabajo.Models
 {
+    /// <summary>
+    /// Contexto principal de Entity Framework Core para la base de datos relacional MySQL de CrediPlus.
+    /// Mapea los conjuntos de entidades (DbSet) de usuarios, créditos, cuotas, pagos, biometría,
+    /// autenticadores móviles, reportes y registros de auditoría y mensajería.
+    /// </summary>
     public class UsuarioContext :DbContext
     {
+        /// <summary>
+        /// Inicializa el contexto configurando las opciones de conexión hacia MySQL.
+        /// </summary>
+        /// <param name="options">Opciones de configuración del DbContext.</param>
         public UsuarioContext(DbContextOptions<UsuarioContext> options) : base(options)
         {
 

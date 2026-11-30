@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: GenerarReportes.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Asistente guiado de generación documental en 3 pasos: selección de tipo
+   (Clientes, Créditos, Pagos, Mora, Analista), configuración de filtros y exportación (PDF/Excel).
+   ============================================================================= *@
 @{
     Layout = "~/Views/Shared/_LayoutAdministrador.cshtml";
     ViewData["Title"] = "Generar Reportes";
@@ -8,7 +14,7 @@
     <link rel="stylesheet" href="~/css/administrador-css/generar-reportes.css" asp-append-version="true" />
 }
 
-<!-- Cabecera -->
+@* Barra superior de navegación e información del administrador *@
 <div class="top-navbar-view">
 
     <div class="navbar-left">
@@ -29,11 +35,14 @@
         </div>
     </div>
 </div>
-<!-- Título de la vista -->
+
+@* Título descriptivo del asistente *@
 <div class="reportes-titulo reportes-titulo-top">
     <h1>Generar Reportes</h1>
     <p>Selecciona el tipo de reporte, configura los filtros y genera tu reporte</p>
 </div>
+
+@* Mensajes de confirmación o alerta temporal *@
 @if (TempData["ErrorReporte"] != null)
 {
     <div class="alert alert-danger gr-alert">
@@ -49,16 +58,16 @@
         @TempData["OkReporte"]
     </div>
 }
-<!-- Contenedor Punto 1 -->
+
+@* --- PASO 1: SELECCIÓN DEL CONJUNTO DE DATOS A REPORTAR --- *@
 <div class="gr-seccion">
-    <!-- Paso 1: Tipo de Reporte -->
     <h2 class="gr-seccion-title">
         1. Selecciona el Tipo de Reporte
     </h2>
 
     <div class="gr-tipos-grid" id="gridTipos">
 
-        <!-- Reporte de Clientes -->
+        @* Tarjeta: Reporte de cartera de clientes *@
         <div class="gr-tipo-card seleccionado" data-tipo="Clientes">
             <div class="gr-tipo-icono icon-grad-clientes">
                 <i class="fas fa-users"></i>
@@ -68,7 +77,7 @@
             <input type="radio" name="tipoReporte" value="Clientes" class="gr-tipo-radio" checked />
         </div>
 
-        <!-- Reporte de Créditos -->
+        @* Tarjeta: Reporte de colocación de créditos *@
         <div class="gr-tipo-card" data-tipo="Creditos">
             <div class="gr-tipo-icono icon-grad-creditos">
                 <i class="fas fa-file-invoice-dollar"></i>

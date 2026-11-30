@@ -1,3 +1,10 @@
+/* =============================================================================
+   HOJA DE ESTILOS: site.css
+   MÓDULO: Estilos Base / Bootstrap Override (CrediPlus)
+   DESCRIPCIÓN: Ajustes tipográficos base, márgenes responsivos y estados de foco.
+   ============================================================================= */
+
+/* Tipografía fluida y escala según tamaño de pantalla */
 html {
   font-size: 14px;
 }
@@ -8,10 +15,12 @@ html {
   }
 }
 
+/* Indicador de foco accesible para controles interactivos */
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
   box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
 }
 
+/* Estructura vertical del cuerpo */
 html {
   position: relative;
   min-height: 100%;

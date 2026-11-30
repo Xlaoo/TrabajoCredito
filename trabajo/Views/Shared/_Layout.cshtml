@@ -1,22 +1,31 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+@* =============================================================================
+   PLANTILLA: _Layout.cshtml
+   MÓDULO: Vistas Generales / Compartidas (CrediPlus)
+   DESCRIPCIÓN: Estructura HTML5 estándar utilizada por controladores genéricos,
+   con enlaces de navegación básica, cierre de sesión, Bootstrap y renderizado dinámico.
+   ============================================================================= *@
+<!DOCTYPE html>
+<html lang="es">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <title>CREDIPLUS - Crecemos Juntos</title>
 
+    @* Metadatos de posicionamiento y descripción del servicio *@
     <meta name="description" content="Financiamiento ágil para tus metas personales. Solicita créditos, revisa tus pagos y gestiona tu cronograma con CrediPlus." />
     <meta name="keywords" content="CrediPlus, créditos, préstamos, financiamiento, préstamos personales, cronograma de pagos" />
     <meta name="author" content="CrediPlus" />
 
     <link rel="icon" href="~/favicon.ico" asp-append-version="true" />
 
+    @* Estilos base: Bootstrap 5, site.css y CSS aislado de componentes *@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/trabajo.styles.css" asp-append-version="true" />
 </head>
 <body>
+    @* Encabezado y barra de navegación superior *@
     <header>
         <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container-fluid">
@@ -42,17 +51,20 @@
             </div>
         </nav>
     </header>
+    @* Contenedor de contenido inyectado por las vistas derivadas *@
     <div class="container">
         <main role="main" class="pb-3">
             @RenderBody()
         </main>
     </div>
 
+    @* Pie de página institucional *@
     <footer class="border-top footer text-muted">
         <div class="container">
             &copy; 2026 - trabajo - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
         </div>
     </footer>
+    @* Inclusión de librerías esenciales JavaScript y sección modular de scripts *@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>

@@ -23,6 +23,12 @@ using Xabe.FFmpeg.Downloader;
 using System.Diagnostics;
 namespace trabajo.Controllers
 {
+    /// <summary>
+    /// Controlador central de acceso, registro, perfiles, seguridad biométrica y solicitudes de crédito de clientes.
+    /// Administra los flujos de autenticación por cookies y RBAC, verificación de Google reCAPTCHA v3,
+    /// biometría vocal con IA (ECAPA-TDNN y Vosk), segundo factor (TOTP / CrediPlus Authenticator),
+    /// registro de solicitudes de financiamiento con prevención de DOM/Parameter Tampering y simulación de préstamos.
+    /// </summary>
     [Authorize]
     public class LoginController : Controller
     {
@@ -7482,25 +7488,24 @@ namespace trabajo.Controllers
         public async Task<IActionResult> RegistrarDispositivoAuthenticator(
     string correo,
     string codigoTotp,
-    string fcmToken,
+    string? fcmToken,
     string? nombreDispositivo)
         {
             try
             {
                 if (string.IsNullOrWhiteSpace(correo) ||
-                    string.IsNullOrWhiteSpace(codigoTotp) ||
-                    string.IsNullOrWhiteSpace(fcmToken))
+                    string.IsNullOrWhiteSpace(codigoTotp))
                 {
                     return Json(new
                     {
                         ok = false,
-                        mensaje = "Faltan datos para registrar el dispositivo."
+                        mensaje = "Faltan datos obligatorios para vincular el autenticador (correo y código TOTP)."
                     });
                 }
 
                 correo = correo.Trim().ToLowerInvariant();
                 codigoTotp = codigoTotp.Trim();
-                fcmToken = fcmToken.Trim();
+                string tokenLimpio = (fcmToken ?? string.Empty).Trim();
 
                 Usuario? usuario =
                     await _Context.Usuario
@@ -7524,7 +7529,7 @@ namespace trabajo.Controllers
                 // la clave definitiva de MySQL.
                 //
                 // Si el usuario está configurando Authenticator por
-                // primera vez, todavía está en Session.
+                // primera vez, todavía está en Session o pendiente.
                 // =====================================================
                 string? claveTotp = usuario.TotpSecret;
 
@@ -7577,10 +7582,6 @@ namespace trabajo.Controllers
                 // REGISTRAR / ACTUALIZAR DISPOSITIVO
                 // =====================================================
 
-                // =====================================================
-                // REGISTRAR DISPOSITIVO - SOLO UNO POR CUENTA
-                // =====================================================
-
                 AutenticadorDispositivo? dispositivo =
                     await _Context
                         .AUTENTICADOR_DISPOSITIVO
@@ -7589,29 +7590,41 @@ namespace trabajo.Controllers
                                  x.Activo
                         );
 
+                // Si no se proporcionó token FCM, asignamos un identificador provisional
+                // para mantener la vinculación activa y permitir sincronizar el token real más adelante.
+                string tokenParaGuardar = !string.IsNullOrWhiteSpace(tokenLimpio)
+                    ? tokenLimpio
+                    : (dispositivo?.FcmToken ?? $"provisional_{Guid.NewGuid():N}");
+
                 if (dispositivo != null)
                 {
-                    // Si es exactamente el mismo celular, no hay problema.
-                    // Esto permite que la app vuelva a comunicarse con el
-                    // servidor sin crear duplicados.
-                    if (dispositivo.FcmToken == fcmToken)
+                    // Si ya existe dispositivo registrado, actualizamos con el nuevo token si vino presente
+                    if (!string.IsNullOrWhiteSpace(tokenLimpio) && dispositivo.FcmToken != tokenLimpio)
                     {
-                        return Json(new
-                        {
-                            ok = true,
-                            mensaje =
-                                "Este dispositivo ya está vinculado con la cuenta."
-                        });
+                        dispositivo.FcmToken = tokenLimpio;
                     }
 
-                    // Hay otro celular activo para esta cuenta.
+                    dispositivo.NombreDispositivo =
+                        string.IsNullOrWhiteSpace(nombreDispositivo)
+                            ? (dispositivo.NombreDispositivo ?? "Android")
+                            : nombreDispositivo.Trim();
+                    dispositivo.FechaVinculacion = DateTime.Now;
+                    dispositivo.Activo = true;
+
+                    _Context.AUTENTICADOR_DISPOSITIVO.Update(dispositivo);
+                    await _Context.SaveChangesAsync();
+
+                    HttpContext.Session.Remove("TotpSecretPendiente");
+
+                    bool tienePush = !string.IsNullOrWhiteSpace(tokenLimpio) && !tokenLimpio.StartsWith("provisional_");
+
                     return Json(new
                     {
-                        ok = false,
-                        codigo = "DISPOSITIVO_YA_VINCULADO",
-                        mensaje =
-                            "Esta cuenta ya está vinculada a otro dispositivo. " +
-                            "Debes eliminar la vinculación anterior antes de registrar otro celular."
+                        ok = true,
+                        fcmRegistrado = tienePush,
+                        mensaje = tienePush
+                            ? "CrediPlus Authenticator y notificaciones push vinculados correctamente."
+                            : "CrediPlus Authenticator vinculado correctamente mediante validación TOTP. Notificaciones push pendientes de sincronización."
                     });
                 }
 
@@ -7622,7 +7635,7 @@ namespace trabajo.Controllers
                 dispositivo = new AutenticadorDispositivo
                 {
                     UsuarioId = usuario.Id,
-                    FcmToken = fcmToken,
+                    FcmToken = tokenParaGuardar,
                     NombreDispositivo =
                         string.IsNullOrWhiteSpace(nombreDispositivo)
                             ? "Android"
@@ -7641,11 +7654,15 @@ namespace trabajo.Controllers
                     "TotpSecretPendiente"
                 );
 
+                bool pushHabilitado = !string.IsNullOrWhiteSpace(tokenLimpio) && !tokenLimpio.StartsWith("provisional_");
+
                 return Json(new
                 {
                     ok = true,
-                    mensaje =
-                        "CrediPlus Authenticator y el dispositivo fueron vinculados correctamente."
+                    fcmRegistrado = pushHabilitado,
+                    mensaje = pushHabilitado
+                        ? "CrediPlus Authenticator y el dispositivo fueron vinculados correctamente."
+                        : "CrediPlus Authenticator vinculado correctamente mediante validación TOTP. Notificaciones push pendientes de sincronización."
                 });
             }
             catch (Exception ex)
@@ -7703,10 +7720,12 @@ namespace trabajo.Controllers
 
                 if (usuario == null)
                 {
+                    // Si el usuario ya no existe en el sistema, no hay nada que desvincular.
                     return Json(new
                     {
-                        ok = false,
-                        mensaje = "No se encontró la cuenta."
+                        ok = true,
+                        yaEliminado = true,
+                        mensaje = "La cuenta ya no existe en CrediPlus."
                     });
                 }
 
@@ -7717,11 +7736,13 @@ namespace trabajo.Controllers
                 if (!usuario.TotpHabilitado ||
                     string.IsNullOrWhiteSpace(usuario.TotpSecret))
                 {
+                    // Si la cuenta ya no tiene Authenticator habilitado en el servidor,
+                    // confirmamos la desvinculación para que el cliente limpie su almacenamiento local.
                     return Json(new
                     {
-                        ok = false,
-                        mensaje =
-                            "La cuenta no tiene Authenticator habilitado."
+                        ok = true,
+                        yaEliminado = true,
+                        mensaje = "La cuenta ya no tiene Authenticator habilitado en el servidor."
                     });
                 }
 
@@ -7753,24 +7774,11 @@ namespace trabajo.Controllers
                                  x.Activo
                         );
 
-                if (dispositivo == null)
+                if (dispositivo != null &&
+                    dispositivo.FcmToken != fcmToken)
                 {
-                    return Json(new
-                    {
-                        ok = false,
-                        mensaje =
-                            "No existe un dispositivo vinculado para esta cuenta."
-                    });
-                }
-
-                if (dispositivo.FcmToken != fcmToken)
-                {
-                    return Json(new
-                    {
-                        ok = false,
-                        mensaje =
-                            "Este celular no es el dispositivo vinculado a la cuenta."
-                    });
+                    // Nota: si el token del dispositivo rotó o cambió pero el usuario
+                    // proporcionó el TOTP legítimo, permitimos proceder con la desvinculación.
                 }
 
                 // ==========================================
@@ -7796,9 +7804,12 @@ namespace trabajo.Controllers
                 // ELIMINAR DISPOSITIVO
                 // ==========================================
 
-                _Context
-                    .AUTENTICADOR_DISPOSITIVO
-                    .Remove(dispositivo);
+                if (dispositivo != null)
+                {
+                    _Context
+                        .AUTENTICADOR_DISPOSITIVO
+                        .Remove(dispositivo);
+                }
 
                 // ==========================================
                 // LIMPIAR AUTHENTICATOR DEL USUARIO

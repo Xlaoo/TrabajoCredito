@@ -12,6 +12,11 @@ using Microsoft.Extensions.Logging;
 
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Servicio de verificación de seguridad y mitigación de ataques automatizados mediante Google reCAPTCHA v3.
+    /// Ejecuta la comunicación server-to-server contra el endpoint siteverify oficial de Google,
+    /// evaluando puntuación de comportamiento humano, correspondencia estricta de acciones y validación de hostnames.
+    /// </summary>
     public class RecaptchaService : IRecaptchaService
     {
         private const string SiteverifyUrl = "https://www.google.com/recaptcha/api/siteverify";

@@ -1,4 +1,11 @@
+@* =============================================================================
+   VISTA: CalificacionesServicio.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Panel de métricas de calidad de atención, Net Promoter Score (NPS),
+   distribución porcentual de estrellas y auditoría de opiniones de clientes.
+   ============================================================================= *@
 @{
+    // Plantilla maestra para analistas y metadatos de página
     Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
     ViewData["Title"] = "Calificaciones de Servicio";
     ViewData["ActivePage"] = "CalificacionesServicio";
@@ -8,10 +15,10 @@
     <link rel="stylesheet" href="~/css/analista-css/calificaciones-servicio.css" asp-append-version="true" />
 }
 
-<!-- ── CONTENIDO ── -->
+@* --- Contenedor principal de métricas y tabla de calificaciones --- *@
 <div class="content">
 
-    <!-- Header -->
+    @* Cabecera y tarjeta de perfil del analista *@
     <div class="cal-header">
         <div>
             <div class="cal-bienvenida">Bienvenido Analista</div>
@@ -39,23 +46,30 @@
         </a>
     </div>
 
-    <!-- Métricas -->
+    @* Fila de indicadores clave de rendimiento (KPIs) y gráfico de barras CSS *@
     <div class="metrics-row">
+        @* Tarjeta: Promedio de valoración en escala de 1 a 5 *@
         <div class="metric-card card-green">
             <div class="mlabel">Puntaje Promedio (Este mes)</div>
             <div class="mvalue" id="metricPromedio">—</div>
             <div class="msub" id="metricEstrellas"></div>
         </div>
+
+        @* Tarjeta: Cantidad total de calificaciones recopiladas en el periodo *@
         <div class="metric-card card-blue">
             <div class="mlabel">Total Calificaciones (Este mes)</div>
             <div class="mvalue" id="metricTotal">—</div>
             <div class="msub" id="metricCrecimiento"></div>
         </div>
+
+        @* Tarjeta: Índice Net Promoter Score (NPS) calculado *@
         <div class="metric-card card-purple">
             <div class="mlabel">NPS (Net Promoter Score)</div>
             <div class="mvalue" id="metricNps">—</div>
             <div class="msub" id="metricNpsLabel"></div>
         </div>
+
+        @* Gráfico de distribución de frecuencias por cada estrella (1 a 5) *@
         <div class="chart-card">
             <div class="chart-title">Distribución de Estrellas (Este mes)</div>
             <div class="bar-chart" id="barChart">
@@ -64,13 +78,14 @@
         </div>
     </div>
 
-    <!-- Tabla -->
+    @* Tabla y herramientas de filtrado de comentarios *@
     <div class="table-card">
         <div class="table-header">
             <h2>☰ Listado Detallado de Calificaciones</h2>
             <button class="btn-icon" id="btnActualizarCalificaciones" title="Actualizar">↻</button>
         </div>
 
+        @* Controles de filtrado por puntaje y cuadro de búsqueda libre *@
         <div class="filters">
             <span class="filter-label">Puntaje</span>
             <div class="filter-group" id="filterPuntaje">
@@ -85,6 +100,7 @@
                    placeholder="🔍  Buscar cliente o comentario..." />
         </div>
 
+        @* Grilla con scroll horizontal responsivo poblada vía AJAX *@
         <div class="cal-table-scroll">
             <table class="cal-table">
                 <thead>
@@ -104,8 +120,9 @@
         <div class="table-footer" id="tableFooter"></div>
     </div>
 
-</div><!-- /content -->
+</div>
 
+@* Inyección del controlador script para cargar datos asíncronos y gráficos *@
 @section Scripts {
     <script src="~/js/analista-js/calificaciones-servicio.js" asp-append-version="true"></script>
 }

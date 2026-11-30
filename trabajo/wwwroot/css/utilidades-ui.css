@@ -1,7 +1,11 @@
-﻿/* ==========================================================================
-   UTILIDADES-UI.CSS — Estilos para inputs con botones X y ojo
-   ========================================================================== */
+/* =============================================================================
+   HOJA DE ESTILOS: utilidades-ui.css
+   MÓDULO: Componentes UI Reutilizables (CrediPlus)
+   DESCRIPCIÓN: Controles visuales para campos de entrada enriquecidos (inputs
+   con botón de borrado rápido X, botón conmutador de visibilidad de clave).
+   ============================================================================= */
 
+/* Estilos globales para inputs de formulario */
 .form-control {
     height: 60px;
     border: none;
@@ -17,7 +21,7 @@
         background: #fff;
     }
 
-/* ── Wrapper ── */
+/* ── Contenedor relativo de input con acciones ── */
 .input-util-wrap {
     position: relative;
     display: flex;

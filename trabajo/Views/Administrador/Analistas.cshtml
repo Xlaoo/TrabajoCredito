@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: Analistas.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Supervisión del analista de riesgo asignado, métricas de rendimiento
+   (solicitudes completadas, efectividad), chat en vivo (SignalR) y baja/reemplazo.
+   ============================================================================= *@
 @model trabajo.Models.ViewModels.AdminAnalistaViewModel
 
 @{
@@ -5,6 +11,7 @@
     ViewData["Title"] = "Analistas";
     ViewData["ActivePage"] = "Analistas";
 
+    // Verificación de existencia de un analista activo en el sistema
     bool sinAnalista = Model == null || Model.IdAnalista <= 0;
 
     string nombreAnalista = sinAnalista || string.IsNullOrWhiteSpace(Model?.NombreAnalista)

@@ -477,7 +477,19 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
-    app.UseHttpsRedirection();
+
+    // ==========================================
+    // REDIRECCIÓN HTTPS CONDICIONAL (NORTHFLANK / HEALTH CHECK)
+    // El probe de salud interno de Northflank/Kubernetes consulta 'http://...:8080/health'
+    // directamente vía HTTP interno. Si se aplica UseHttpsRedirection globalmente a '/health',
+    // Kestrel responde HTTP 308, provocando fallo de health check (0/1 passing) y HTTP 502/503
+    // en el Ingress Router. Por ello, se excluye '/health' de la redirección HTTPS,
+    // garantizando respuesta HTTP 200 directa y manteniendo HTTPS obligatorio en todo el resto del sitio.
+    // ==========================================
+    app.UseWhen(
+        context => !context.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase),
+        appBuilder => appBuilder.UseHttpsRedirection()
+    );
 }
 
 // ==========================================

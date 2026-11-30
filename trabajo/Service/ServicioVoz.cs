@@ -1,14 +1,21 @@
-﻿using System;
+using System;
 using System.IO;
 using NAudio.Wave;
 using Vosk;
 
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Servicio de reconocimiento automático del habla (ASR - Automatic Speech Recognition) basado en Vosk y modelos Kaldi.
+    /// Convierte el audio de las frases de seguridad grabadas en texto para verificar que el cliente pronuncie el desafío correcto.
+    /// </summary>
     public class ServicioVoz
     {
         private readonly Model modelo;
 
+        /// <summary>
+        /// Inicializa el motor de reconocimiento acústico en español cargando el modelo Vosk.
+        /// </summary>
         public ServicioVoz()
         {
             string rutaModelo = Path.Combine(

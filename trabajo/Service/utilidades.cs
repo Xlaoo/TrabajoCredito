@@ -4,6 +4,10 @@ using System.Text;
 
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Utilidades criptográficas globales para la protección de secretos de autenticación.
+    /// Provee hashing con sal independiente mediante BCrypt (Work Factor 12) y migración segura desde SHA-256.
+    /// </summary>
     public class utilidades
     {
         private const int BCRYPT_WORK_FACTOR = 12;
@@ -38,16 +42,18 @@ namespace trabajo.Service
         /// </summary>
         public static bool VerifyPassword(string password, string? hashAlmacenado)
         {
+            // Rechaza inmediatamente si la contraseña o el hash están vacíos
             if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(hashAlmacenado))
             {
                 return false;
             }
 
-            // 1. Si es un hash BCrypt legítimo
+            // 1. Evaluación mediante BCrypt con verificación de sal embebida
             if (EsHashBCrypt(hashAlmacenado))
             {
                 try
                 {
+                    // Comprobación criptográfica del algoritmo BCrypt
                     return BCrypt.Net.BCrypt.Verify(password, hashAlmacenado);
                 }
                 catch
@@ -56,16 +62,20 @@ namespace trabajo.Service
                 }
             }
 
-            // 2. Compatibilidad con SHA-256 legado (64 caracteres hexadecimales)
+            // 2. Compatibilidad con SHA-256 legado usando comparación en tiempo constante (Anti-Timing Attacks)
             if (hashAlmacenado.Length == 64)
             {
+                // Calcula el hash SHA-256 de la contraseña ingresada
                 string hashSha256 = EncriptarClave(password);
+
+                // Compara bytes con FixedTimeEquals para mitigar ataques de canal lateral por análisis de tiempo
                 return CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(hashSha256),
                     Encoding.UTF8.GetBytes(hashAlmacenado)
                 );
             }
 
+            // Hash no reconocido o formato incompatible
             return false;
         }
 

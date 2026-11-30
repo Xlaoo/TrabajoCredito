@@ -1,8 +1,16 @@
+@* =============================================================================
+   VISTA: HistorialEvaluaciones.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Registro histórico de resoluciones crediticias (Aprobadas, Rechazadas,
+   Canceladas), descarga de cronogramas en PDF/Excel, validación de devoluciones y chats.
+   ============================================================================= *@
 @using trabajo.Service
 @model List<trabajo.Models.SolicitudCredito>
 
 @{
     Layout = null;
+
+    // Clasificación de solicitudes según su estado resolutivo
     var aprobadas = Model
     .Where(x => x.Estado == "Aprobado")
     .ToList();
@@ -15,6 +23,7 @@
         .Where(x => x.Estado == "Pendiente cancelación")
         .ToList();
 
+    // Recuperación de comprobantes de devolución de fondos para cancelaciones
     var pagosCancelacion = ViewBag.PagosCancelacion != null
         ? ((List<trabajo.Models.PagoCancelacion>)ViewBag.PagosCancelacion)
         : new List<trabajo.Models.PagoCancelacion>();
@@ -32,7 +41,10 @@
 
 <div class="content">
     <div class="contenedor">
+        @* Token antifalsificación para peticiones AJAX de actualización de estado *@
         @Html.AntiForgeryToken()
+
+        @* --- SECCIÓN 1: SOLICITUDES APROBADAS --- *@
         <h1>Solicitudes Aprobadas</h1>
 
         <div class="total">
@@ -74,6 +86,7 @@
                             <td>@ultimaFecha.ToString("dd/MM/yyyy HH:mm")</td>
                             <td>
                                 <div class="acciones-historial">
+                                    @* Inspección modal de datos socioeconómicos y evaluación *@
                                     <button type="button"
                                             class="btn-ojo btn-ver-detalle-evaluacion"
                                             data-id="@solicitud.Id_Solicitud"
@@ -91,6 +104,7 @@
                                             data-observacion="@observacion">
                                         👁
                                     </button>
+                                    @* Desplegable de exportación documental de cronograma de pagos *@
                                     <div class="dropdown d-inline">
                                         <button class="btn-cronograma" type="button" data-bs-toggle="dropdown">
                                             <i class="fas fa-file-invoice"></i>
@@ -135,6 +149,7 @@
 
         <br /><br />
 
+        @* --- SECCIÓN 2: SOLICITUDES RECHAZADAS --- *@
         <h1>Solicitudes Rechazadas</h1>
 
         <div class="total">
@@ -174,6 +189,7 @@
                             <td>@solicitud.PlazoMeses meses</td>
                             <td>@ultimaFecha.ToString("dd/MM/yyyy HH:mm")</td>
                             <td>
+                                @* Botón de consulta de motivos de rechazo *@
                                 <button type="button"
                                         class="btn-ojo btn-ver-detalle-evaluacion"
                                         data-id="@solicitud.Id_Solicitud"
@@ -208,6 +224,7 @@
 
         <br /><br />
 
+        @* --- SECCIÓN 3: SOLICITUDES EN CANCELACIÓN / DEVOLUCIÓN DE DESEMBOLSO --- *@
         <h1>Solicitudes canceladas</h1>
 
         <div class="total">
@@ -258,6 +275,7 @@
                             </td>
                             <td>
                                 <div class="acciones-historial">
+                                    @* Botón de auditoría y aprobación/rechazo de devolución *@
                                     <button type="button"
                                             class="btn-ojo btn-ver-cancelacion"
                                             data-id="@solicitud.Id_Solicitud"
@@ -278,6 +296,7 @@
                                         👁
                                     </button>
 
+                                    @* Canal de mensajería analista-cliente *@
                                     <button type="button"
                                             class="btn-chat-solicitud"
                                             data-id="@solicitud.Id_Solicitud"
@@ -285,6 +304,7 @@
                                         <i class="fas fa-comments"></i>
                                     </button>
 
+                                    @* Canal de escalamiento a administración *@
                                     <button type="button"
                                             class="btn-chat-admin btn-abrir-chat-admin"
                                             data-solicitud="SOL-@solicitud.Id_Solicitud.ToString("D5")"
@@ -309,6 +329,7 @@
     </div>
 </div>
 
+@* --- Modal 1: Consulta detallada del perfil crediticio --- *@
 <div id="modalDetalle" class="modal-historial">
     <div class="modal-box">
         <div class="modal-title" id="modalTitulo">Detalle de Evaluación</div>
@@ -355,6 +376,7 @@
     </div>
 </div>
 
+@* --- Modal 2: Revisión y dictamen de cancelación de préstamo --- *@
 <div id="modalRevisionCancelacion" class="modal-historial">
     <div class="modal-box modal-box-cancelacion">
         <div class="modal-title" id="tituloModalCancelacion">
@@ -403,6 +425,7 @@
             <p id="cMotivo"></p>
         </div>
 
+        @* Checkbox obligatorio de certificación de verificación bancaria *@
         <div class="verificacion-box">
             <label class="checkbox-container">
                 <input type="checkbox" id="chkVerificado" />
@@ -433,6 +456,7 @@
     </div>
 </div>
 
+@* --- Modal 3: Chat interactivo Analista ↔ Cliente con soporte de imágenes --- *@
 <div id="modalChat">
     <div class="chat-contenido">
 
@@ -494,7 +518,7 @@
     </div>
 </div>
 
-<!-- MODAL DE COMUNICACIÓN CON ADMINISTRADOR EN TIEMPO REAL (SIGNALR) -->
+@* --- Modal 4: Chat Analista ↔ Administrador vía SignalR --- *@
 <div class="modal fade" id="modalChatAdmin" tabindex="-1" data-admin-id="@ViewBag.IdAdministrador" data-analista-id="@ViewBag.IdAnalista">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-chat-custom">
@@ -556,6 +580,14 @@
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"
+            integrity="sha384-mU1xC5yC2LldSW74Rj1Ax8wPiLw/28V5eh51uKJMlBbRVsOtUYd4xyzNsgIAJARB"
+            crossorigin="anonymous"></script>
+    <script src="~/js/sweetalert2.min.js" asp-append-version="true"></script>
+    <script src="~/js/analista-js/historial-evaluaciones.js" asp-append-version="true"></script>
+}
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"

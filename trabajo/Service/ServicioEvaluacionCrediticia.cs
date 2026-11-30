@@ -3,6 +3,10 @@ using System.Collections.Generic;
 
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Modelo que encapsula los resultados analíticos y cuantitativos del motor de evaluación crediticia.
+    /// Incluye nivel de riesgo normalizado, métricas de capacidad de pago, ratios de endeudamiento y alertas de riesgo.
+    /// </summary>
     public class ResultadoEvaluacionRiesgo
     {
         // Clasificación de Riesgo
@@ -42,8 +46,14 @@ namespace trabajo.Service
         public bool TieneContadoresSinDetalle { get; set; }
     }
 
+    /// <summary>
+    /// Contrato del motor financiero para el análisis de capacidad de endeudamiento y scoring crediticio.
+    /// </summary>
     public interface IServicioEvaluacionCrediticia
     {
+        /// <summary>
+        /// Ejecuta el algoritmo financiero multivariable considerando ingresos, egresos, monto, plazo e historial crediticio.
+        /// </summary>
         ResultadoEvaluacionRiesgo Evaluar(
             decimal ingresoMensual,
             decimal gastosMensuales,

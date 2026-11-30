@@ -5,6 +5,10 @@ using trabajo.Models;
 
 namespace trabajo.Hubs
 {
+    /// <summary>
+    /// Hub de SignalR para la comunicación bidireccional y en tiempo real entre el Administrador y los Analistas.
+    /// Restringido estrictamente a los roles "Analista" y "Administrador" para evitar accesos no autorizados.
+    /// </summary>
     [Authorize(Roles = "Analista,Administrador")]
     public class ChatAnalistaHub : Hub
     {

@@ -1,5 +1,13 @@
 
-            // Método seleccionado por defecto
+            /**
+ * ==============================================================================
+ * JAVASCRIPT: CONTROLADOR DE INICIO DE SESIÓN MULTIFACTOR (CrediPlus)
+ * Responsabilidad: Gestión del formulario de login, ejecución asíncrona de Google reCAPTCHA v3,
+ *                  grabación y validación de biometría vocal en el navegador (Web Audio API),
+ *                  autenticación mediante TOTP y sondeo de aprobación de CrediPlus Authenticator.
+ * ==============================================================================
+ */
+// Método seleccionado por defecto
             let metodoVerificacion = "correo";
             let intervaloCodigo = null;
             let fraseVozBD = "";

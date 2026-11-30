@@ -1,4 +1,13 @@
-﻿/* ===== COLORES OFICIALES CREDIPLUS ===== */
+/**
+ * ==============================================================================
+ * HOJA DE ESTILOS GLOBALES: SISTEMA DE DISEÑO CREDIPLUS
+ * Responsabilidad: Definición de la paleta cromática corporativa (variables CSS :root),
+ *                  componentes de navegación lateral (Sidebar), tipografía, estados activos
+ *                  y adaptación responsive para los portales de Cliente, Analista y Administrador.
+ * ==============================================================================
+ */
+
+/* ===== COLORES OFICIALES CREDIPLUS ===== */
 
 :root {
     --sidebar-1: #240046;

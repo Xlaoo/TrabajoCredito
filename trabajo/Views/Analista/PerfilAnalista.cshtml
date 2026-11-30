@@ -1,6 +1,13 @@
+@* =============================================================================
+   VISTA: PerfilAnalista.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Formulario de autogestión de perfil del analista (datos personales,
+   cambio de correo con verificación OTP y actualización de contraseña segura).
+   ============================================================================= *@
 @model trabajo.Models.Usuario
 
 @{
+	// Configuración de la plantilla base para analistas y metadata de pestaña
 	Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
 	ViewData["Title"] = "Perfil Analista - CrediPlus";
 	ViewData["ActivePage"] = "PerfilAnalista";
@@ -16,6 +23,7 @@
 		<h1>Perfil del Analista</h1>
 		<p class="subtitle">Consulta y actualiza tus datos personales como analista de riesgo.</p>
 
+		@* Alerta de notificación temporal tras éxito de actualización *@
 		@if (TempData["MensajeOk"] != null)
 		{
 			<div class="alert-msg">
@@ -23,6 +31,7 @@
 			</div>
 		}
 
+		@* Formulario interactivo con soporte de modo lectura y edición vía JavaScript *@
 		<form method="post"
 			  asp-action="PerfilAnalista"
 			  asp-controller="Analista"
@@ -39,18 +48,21 @@
 				Información del analista
 			</div>
 
+			@* Campo: Nombre de pila *@
 			<div class="info-row">
 				<span>Nombre</span>
 				<strong class="texto">@Model.Nombre</strong>
 				<input class="edit-field" asp-for="Nombre" required />
 			</div>
 
+			@* Campo: Apellido familiar *@
 			<div class="info-row">
 				<span>Apellido</span>
 				<strong class="texto">@Model.Apellido</strong>
 				<input class="edit-field" asp-for="Apellido" required />
 			</div>
 
+			@* Campo: Documento Nacional de Identidad (DNI peruano - 8 dígitos) *@
 			<div class="info-row">
 				<span>DNI</span>
 				<strong class="texto">@Model.Dni</strong>
@@ -61,6 +73,7 @@
 					   required />
 			</div>
 
+			@* Campo: Teléfono Celular (9 dígitos) *@
 			<div class="info-row">
 				<span>Celular</span>
 				<strong class="texto">@Model.Celular</strong>
@@ -71,6 +84,7 @@
 					   required />
 			</div>
 
+			@* Campo: Correo corporativo (disparador de verificación si cambia) *@
 			<div class="info-row">
 				<span>Correo</span>
 				<strong class="texto">@Model.Correo</strong>
@@ -80,6 +94,7 @@
 					   required />
 			</div>
 
+			@* Campo: Género registrado *@
 			<div class="info-row">
 				<span>Género</span>
 				<strong class="texto">@(string.IsNullOrWhiteSpace(Model.Genero) ? "No especificado" : Model.Genero)</strong>
@@ -93,6 +108,7 @@
 				</select>
 			</div>
 
+			@* Caja de validación OTP por correo electrónico *@
 			<div id="codigoBox" class="codigo-box">
 				<b>Verificación de nuevo correo</b>
 				<p>Si cambias el correo, solicita un código de verificación.</p>
@@ -106,6 +122,8 @@
 					   class="form-control mt-3"
 					   placeholder="Ingrese código de verificación" />
 			</div>
+
+			@* Bloque opcional: Actualización de contraseña institucional *@
 			<div id="nuevaClaveRow" class="info-row hidden-row">
 				<span>Nueva contraseña</span>
 
@@ -144,6 +162,7 @@
 				</div>
 			</div>
 
+			@* Guía de validación visual de complejidad de contraseña (12 caracteres, mayús, minús, núm, símbolo) *@
 			<div id="reglasClave" class="password-rules">
 				<p id="mayus" class="bad">✖ Una letra mayúscula</p>
 				<p id="minus" class="bad">✖ Una letra minúscula</p>
@@ -152,6 +171,7 @@
 				<p id="minimo" class="bad">✖ Mínimo 12 caracteres</p>
 			</div>
 
+			@* Botones de control de interfaz *@
 			<button id="btnEditar"
 					type="button"
 					class="btn-main btn-edit">

@@ -137,22 +137,38 @@ class _AuthenticatorPageState
         );
       }
 
+      // 1. Recuperar token previo de almacenamiento seguro para disponibilidad inmediata
+      if (_fcmToken.trim().isEmpty) {
+        try {
+          final tokenCached = await _secureStorage.read(key: _fcmTokenStorageKey);
+          if (tokenCached != null && tokenCached.trim().isNotEmpty) {
+            _fcmToken = tokenCached.trim();
+            debugPrint('FCM Token recuperado de almacenamiento seguro.');
+          }
+        } catch (_) {}
+      }
+
       try {
         final String? token = await messaging
             .getToken()
-            .timeout(const Duration(seconds: 3));
+            .timeout(const Duration(seconds: 8));
 
         if (token != null &&
             token.trim().isNotEmpty) {
           _fcmToken = token.trim();
 
           debugPrint(
-            'FCM TOKEN OBTENIDO: $_fcmToken',
+            'FCM TOKEN OBTENIDO: ${_fcmToken.length > 10 ? "${_fcmToken.substring(0, 6)}...${_fcmToken.substring(_fcmToken.length - 4)}" : "***"}',
+          );
+
+          await _secureStorage.write(
+            key: _fcmTokenStorageKey,
+            value: _fcmToken,
           );
         }
       } catch (e) {
         debugPrint(
-          'Aviso: no se pudo obtener FCM Token: $e',
+          'Aviso: no se pudo obtener FCM Token actualizado de Firebase: $e',
         );
       }
     } catch (e) {
@@ -216,7 +232,42 @@ class _AuthenticatorPageState
       }
     }
   }
+  StreamSubscription<String>? _tokenRefreshSubscription;
+
   void _escucharNotificaciones() {
+    // Sincronización en segundo plano cuando Firebase emite o actualiza el token FCM
+    try {
+      _tokenRefreshSubscription =
+          FirebaseMessaging.instance.onTokenRefresh.listen((nuevoToken) async {
+        if (nuevoToken.trim().isNotEmpty) {
+          final tokenLimpio = nuevoToken.trim();
+          _fcmToken = tokenLimpio;
+          await _secureStorage.write(
+            key: _fcmTokenStorageKey,
+            value: tokenLimpio,
+          );
+          debugPrint(
+            'FCM onTokenRefresh: Token obtenido y persistido. Sincronizando con backend...',
+          );
+
+          // Si ya hay una cuenta vinculada, actualizar el backend de forma asíncrona y no bloqueante
+          if (_secretTotp.trim().isNotEmpty && _nombreCuenta.trim().isNotEmpty) {
+            _registrarDispositivoBackend().then((res) {
+              debugPrint(
+                'Sincronización diferida FCM con backend: ${res.mensaje}',
+              );
+            }).catchError((err) {
+              debugPrint(
+                'Aviso sincronización diferida FCM: $err',
+              );
+            });
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('Aviso suscribiendo a onTokenRefresh: $e');
+    }
+
     FirebaseMessaging.onMessageOpenedApp.listen(
           (RemoteMessage message) async {
         await _abrirOverlaySolicitud();
@@ -283,9 +334,11 @@ class _AuthenticatorPageState
   static const String _accountStorageKey =
       'crediplus_totp_account';
 
-// NUEVO: aquí se almacenarán TODAS las cuentas.
+  // Almacenamiento de todas las cuentas y del FCM Token en almacenamiento seguro
   static const String _accountsStorageKey =
       'crediplus_totp_accounts_v2';
+  static const String _fcmTokenStorageKey =
+      'crediplus_fcm_token_cached';
 
   final List<CuentaTotp> _cuentas = [];
 
@@ -303,11 +356,11 @@ class _AuthenticatorPageState
 
   bool _cargando = true;
   String? _errorAlmacenamiento;
-  static const bool _usarBackendLocal = false;
+  static const bool _usarBackendLocal = true;
 
   String get _backendBaseUrl {
     if (_usarBackendLocal) {
-      return 'http://192.168.18.127:5280';
+      return 'http://192.168.18.13:5280';
     }
 
     return 'https://p01--trabajocredito--bg88tvjkmfhg.code.run';
@@ -366,18 +419,18 @@ class _AuthenticatorPageState
 
       if (!mounted) return;
 
-      if (_secretTotp.trim().isNotEmpty && _fcmToken.trim().isNotEmpty) {
+      if (_secretTotp.trim().isNotEmpty) {
         debugPrint(
           'CUENTA GUARDADA: [$_nombreCuenta]',
         );
 
-        final registrado =
+        final resultado =
             await _registrarDispositivoBackend();
 
         debugPrint(
-          registrado
-              ? 'DISPOSITIVO VINCULADO AUTOMÁTICAMENTE'
-              : 'NO SE PUDO VINCULAR EL DISPOSITIVO AUTOMÁTICAMENTE',
+          resultado.exitoso
+              ? 'DISPOSITIVO VINCULADO AUTOMÁTICAMENTE: ${resultado.mensaje}'
+              : 'AVISO VINCULACIÓN AUTOMÁTICA: ${resultado.mensaje}',
         );
       }
     } catch (e) {
@@ -694,47 +747,82 @@ class _AuthenticatorPageState
       _indiceCuentaSeleccionada,
     );
   }
-  Future<bool> _registrarDispositivoBackend() async {
+  Future<({bool exitoso, String mensaje})> _registrarDispositivoBackend() async {
     try {
       if (_nombreCuenta.trim().isEmpty) {
         debugPrint(
           'No existe correo para registrar el dispositivo.',
         );
-        return false;
+        return (exitoso: false, mensaje: 'No hay un correo asociado a la cuenta.');
       }
 
       if (_secretTotp.trim().isEmpty) {
         debugPrint(
           'No existe secreto TOTP.',
         );
-        return false;
+        return (exitoso: false, mensaje: 'No se encontró la clave secreta TOTP.');
       }
 
+      // 1. Obtener FCM Token de forma resiliente y no bloqueante
       String token = _fcmToken.trim();
+      bool tokenFcmDisponible = false;
 
+      // Si el token en memoria está vacío, intentar recuperarlo de Secure Storage
+      if (token.isEmpty) {
+        try {
+          final tokenCached = await _secureStorage.read(key: _fcmTokenStorageKey);
+          if (tokenCached != null && tokenCached.trim().isNotEmpty) {
+            token = tokenCached.trim();
+            _fcmToken = token;
+            tokenFcmDisponible = true;
+          }
+        } catch (_) {}
+      } else {
+        tokenFcmDisponible = true;
+      }
+
+      // Si aún sigue vacío, solicitarlo a Firebase clasificando detalladamente cualquier excepción
       if (token.isEmpty) {
         try {
           final nuevoToken = await FirebaseMessaging.instance
               .getToken()
-              .timeout(const Duration(seconds: 3));
+              .timeout(const Duration(seconds: 8));
 
-          if (nuevoToken != null &&
-              nuevoToken.trim().isNotEmpty) {
+          if (nuevoToken != null && nuevoToken.trim().isNotEmpty) {
             token = nuevoToken.trim();
             _fcmToken = token;
+            tokenFcmDisponible = true;
+            await _secureStorage.write(
+              key: _fcmTokenStorageKey,
+              value: token,
+            );
+            debugPrint('FCM Token obtenido exitosamente de FirebaseMessaging.');
+          } else {
+            debugPrint(
+              'Aviso diagnóstico FCM: FirebaseMessaging.getToken() retornó null o vacío. Posible falta de conectividad o Google Play Services no sincronizado.',
+            );
           }
+        } on FirebaseException catch (fe) {
+          debugPrint(
+            'Aviso diagnóstico FCM (FirebaseException): [code: ${fe.code}] ${fe.message}',
+          );
+        } on TimeoutException catch (te) {
+          debugPrint(
+            'Aviso diagnóstico FCM (TimeoutException 8s): $te',
+          );
         } catch (e) {
           debugPrint(
-            'Aviso obteniendo token en _registrarDispositivoBackend: $e',
+            'Aviso diagnóstico FCM (${e.runtimeType}): $e',
           );
         }
+      }
 
-        if (token.isEmpty) {
-          debugPrint(
-            'No se pudo obtener el FCM Token.',
-          );
-          return false;
-        }
+      // Si después de los intentos el token FCM no está disponible, NO bloquear la vinculación TOTP.
+      // Se continúa con cadena vacía para que el backend valide el código TOTP y complete la vinculación.
+      if (!tokenFcmDisponible || token.isEmpty) {
+        debugPrint(
+          'Vinculación TOTP continúa sin FCM Token inmediato. Se sincronizará en segundo plano cuando esté disponible.',
+        );
       }
 
       final codigoTotp =
@@ -747,22 +835,49 @@ class _AuthenticatorPageState
         isGoogle: true,
       );
 
-      final respuesta =
-      await http.post(
-        Uri.parse(
-          '$_backendBaseUrl/Login/RegistrarDispositivoAuthenticator',
-        ),
-        headers: {
-          'Content-Type':
-          'application/x-www-form-urlencoded',
-        },
-        body: {
-          'correo': _nombreCuenta.trim(),
-          'codigoTotp': codigoTotp,
-          'fcmToken': token,
-          'nombreDispositivo': 'Android',
-        },
-      ).timeout(const Duration(seconds: 5));
+      final urlRegistro = Uri.parse(
+        '$_backendBaseUrl/Login/RegistrarDispositivoAuthenticator',
+      );
+
+      http.Response? respuesta;
+      dynamic errorCapturado;
+
+      // Intentar hasta 2 veces con timeout de 10 segundos para mayor tolerancia en redes móviles
+      for (int intento = 1; intento <= 2; intento++) {
+        try {
+          debugPrint('Conectando con backend CrediPlus (intento $intento/2)...');
+          respuesta = await http.post(
+            urlRegistro,
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: {
+              'correo': _nombreCuenta.trim(),
+              'codigoTotp': codigoTotp,
+              'fcmToken': token,
+              'nombreDispositivo': 'Android',
+            },
+          ).timeout(const Duration(seconds: 10));
+
+          if (respuesta.statusCode == 200) {
+            break;
+          }
+        } catch (e) {
+          errorCapturado = e;
+          debugPrint('Intento $intento falló: $e');
+          if (intento < 2) {
+            await Future.delayed(const Duration(milliseconds: 600));
+          }
+        }
+      }
+
+      if (respuesta == null) {
+        debugPrint('ERROR CONECTANDO AL BACKEND: $errorCapturado');
+        return (
+          exitoso: false,
+          mensaje: 'No fue posible conectar con el servidor CrediPlus ($errorCapturado). Verifica tu acceso a internet.'
+        );
+      }
 
       debugPrint(
         'HTTP REGISTRO DISPOSITIVO: ${respuesta.statusCode}',
@@ -776,26 +891,34 @@ class _AuthenticatorPageState
         debugPrint(
           'HTTP ${respuesta.statusCode}: ${respuesta.body}',
         );
-        return false;
+        return (
+          exitoso: false,
+          mensaje: 'El servidor respondió con código HTTP ${respuesta.statusCode}.'
+        );
       }
 
       final datos = jsonDecode(respuesta.body);
 
       if (datos['ok'] != true) {
-        debugPrint(
-          datos['mensaje']?.toString() ??
-              'El servidor rechazó el registro del dispositivo.',
-        );
-        return false;
+        final mensajeError = datos['mensaje']?.toString() ??
+            'El servidor rechazó el registro del dispositivo.';
+        debugPrint(mensajeError);
+        return (exitoso: false, mensaje: mensajeError);
       }
 
-      return true;
+      return (
+        exitoso: true,
+        mensaje: datos['mensaje']?.toString() ?? 'Dispositivo vinculado correctamente.'
+      );
     } catch (e) {
       debugPrint(
         'ERROR REGISTRANDO DISPOSITIVO: $e',
       );
 
-      return false;
+      return (
+        exitoso: false,
+        mensaje: 'Error inesperado durante la vinculación: $e'
+      );
     }
   }
   Future<void> _seleccionarCuenta(
@@ -891,25 +1014,41 @@ class _AuthenticatorPageState
       _indiceEliminando = indice;
     });
     // ==========================================
-    // OBTENER FCM DE ESTE CELULAR
+    // PROCESO DE DESVINCULACIÓN REMOTA Y LOCAL
     // ==========================================
+
+    bool desvinculacionRemotaExitosa = false;
+    bool cuentaInexistenteEnServidor = false;
+    String mensajeServidor = '';
 
     try {
       String token = _fcmToken.trim();
 
       if (token.isEmpty) {
-        final nuevoToken =
-        await FirebaseMessaging.instance.getToken();
+        try {
+          final tokenCached = await _secureStorage.read(key: _fcmTokenStorageKey);
+          if (tokenCached != null && tokenCached.trim().isNotEmpty) {
+            token = tokenCached.trim();
+            _fcmToken = token;
+          }
+        } catch (_) {}
+      }
 
-        if (nuevoToken == null ||
-            nuevoToken.trim().isEmpty) {
-          throw Exception(
-            'No se pudo identificar este dispositivo.',
-          );
-        }
+      if (token.isEmpty) {
+        try {
+          final nuevoToken =
+          await FirebaseMessaging.instance.getToken().timeout(const Duration(seconds: 4));
 
-        token = nuevoToken.trim();
-        _fcmToken = token;
+          if (nuevoToken != null && nuevoToken.trim().isNotEmpty) {
+            token = nuevoToken.trim();
+            _fcmToken = token;
+          }
+        } catch (_) {}
+      }
+
+      // Si aún no hay token FCM, usamos un identificador local seguro para completar la solicitud
+      if (token.isEmpty) {
+        token = 'offline-device-local';
       }
 
       // ==========================================
@@ -930,53 +1069,73 @@ class _AuthenticatorPageState
       // PEDIR AL SERVIDOR LA DESVINCULACIÓN
       // ==========================================
 
-      final respuesta =
-      await http.post(
-        Uri.parse(
-          '$_backendBaseUrl/Login/EliminarCuentaAuthenticator',
-        ),
-        headers: {
-          'Content-Type':
-          'application/x-www-form-urlencoded',
-        },
-        body: {
-          'correo':
-          cuentaEliminar.cuenta.trim(),
-          'codigoTotp':
-          codigoTotp,
-          'fcmToken':
-          token,
-        },
-      );
+      try {
+        final respuesta =
+        await http.post(
+          Uri.parse(
+            '$_backendBaseUrl/Login/EliminarCuentaAuthenticator',
+          ),
+          headers: {
+            'Content-Type':
+            'application/x-www-form-urlencoded',
+          },
+          body: {
+            'correo':
+            cuentaEliminar.cuenta.trim(),
+            'codigoTotp':
+            codigoTotp,
+            'fcmToken':
+            token,
+          },
+        ).timeout(const Duration(seconds: 8));
 
-      debugPrint(
-        'HTTP ELIMINAR AUTHENTICATOR: '
-            '${respuesta.statusCode}',
-      );
-
-      debugPrint(
-        'RESPUESTA ELIMINAR AUTHENTICATOR: '
-            '${respuesta.body}',
-      );
-
-      if (respuesta.statusCode != 200) {
-        throw Exception(
-          'Error HTTP ${respuesta.statusCode}',
+        debugPrint(
+          'HTTP ELIMINAR AUTHENTICATOR: ${respuesta.statusCode}',
         );
-      }
 
-      final datos =
-      jsonDecode(respuesta.body);
-
-      if (datos['ok'] != true) {
-        throw Exception(
-          datos['mensaje']?.toString() ??
-              'El servidor rechazó la desvinculación.',
+        debugPrint(
+          'RESPUESTA ELIMINAR AUTHENTICATOR: ${respuesta.body}',
         );
+
+        if (respuesta.statusCode == 200) {
+          final datos = jsonDecode(respuesta.body);
+          if (datos['ok'] == true) {
+            desvinculacionRemotaExitosa = true;
+            cuentaInexistenteEnServidor = datos['yaEliminado'] == true;
+            mensajeServidor = datos['mensaje']?.toString() ?? '';
+          } else {
+            // El servidor respondió con un rechazo explícito de validación
+            final msg = datos['mensaje']?.toString() ?? 'Rechazo del servidor';
+            // Si el servidor indica que la cuenta no existe o no tiene authenticator,
+            // permitimos la limpieza local sin marcar error bloqueante.
+            final msgLower = msg.toLowerCase();
+            if (msgLower.contains('no se encontró') ||
+                msgLower.contains('no existe') ||
+                msgLower.contains('no tiene authenticator')) {
+              cuentaInexistenteEnServidor = true;
+              desvinculacionRemotaExitosa = true;
+              mensajeServidor = msg;
+            } else {
+              throw Exception(msg);
+            }
+          }
+        } else if (respuesta.statusCode == 404) {
+          // El recurso no existe en el servidor
+          cuentaInexistenteEnServidor = true;
+          desvinculacionRemotaExitosa = true;
+          mensajeServidor = 'La cuenta ya no existe en el servidor.';
+        } else {
+          throw Exception('Error del servidor (HTTP ${respuesta.statusCode}).');
+        }
+      } catch (errorHttp) {
+        // Si hay una excepción que no sea de validación (por ejemplo timeout o sin internet)
+        // re-lanzamos para no borrar erróneamente si el usuario esperaba desvinculación remota en línea,
+        // o notificamos con precisión al usuario.
+        rethrow;
       }
 
       // ==========================================
-      // SERVIDOR OK -> AHORA BORRAR LOCALMENTE
+      // ELIMINAR DE ALMACENAMIENTO LOCAL
       // ==========================================
 
       _cuentas.removeAt(indice);
@@ -1026,15 +1185,22 @@ class _AuthenticatorPageState
 
       setState(() {});
 
+      final mensajeFinal = cuentaInexistenteEnServidor
+          ? 'Cuenta eliminada localmente (no existía vinculación activa en el servidor).'
+          : (mensajeServidor.isNotEmpty
+              ? mensajeServidor
+              : 'Cuenta eliminada y Authenticator desvinculado correctamente.');
+
+      debugPrint(
+        'Desvinculación completada con éxito. Remoto: $desvinculacionRemotaExitosa, Inexistente: $cuentaInexistenteEnServidor, Detalle: $mensajeServidor',
+      );
+
       ScaffoldMessenger.of(context)
           .showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Cuenta eliminada y Authenticator '
-                'desvinculado correctamente.',
-          ),
-          behavior:
-          SnackBarBehavior.floating,
+        SnackBar(
+          content: Text(mensajeFinal),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF0F4C81),
         ),
       );
     } catch (e) {
@@ -1043,14 +1209,50 @@ class _AuthenticatorPageState
       );
 
       if (mounted) {
+        // En caso de fallo de conexión u otro error en el servidor,
+        // informamos con claridad y permitimos una acción opcional de forzar eliminación local si el usuario lo desea.
         ScaffoldMessenger.of(context)
             .showSnackBar(
           SnackBar(
             content: Text(
-              'No se eliminó la cuenta. $e',
+              'No se pudo desvincular en el servidor: $e',
             ),
             backgroundColor: Colors.red,
             behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'Borrar solo local',
+              textColor: Colors.white,
+              onPressed: () async {
+                if (indice >= 0 && indice < _cuentas.length) {
+                  setState(() {
+                    _cuentas.removeAt(indice);
+                    if (_cuentas.isEmpty) {
+                      _indiceCuentaSeleccionada = -1;
+                      _secretTotp = '';
+                      _nombreCuenta = '';
+                      _codigoTotp = '------';
+                    } else {
+                      _indiceCuentaSeleccionada = 0;
+                      final c = _cuentas[0];
+                      _secretTotp = c.secret;
+                      _nombreCuenta = c.cuenta;
+                      _codigoTotp = '--- ---';
+                      _actualizarTiempo();
+                    }
+                  });
+                  await _guardarListaCuentas();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Cuenta eliminada únicamente del almacenamiento local.'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
           ),
         );
       }
@@ -1065,6 +1267,7 @@ class _AuthenticatorPageState
   @override
   void dispose() {
     _timer?.cancel();
+    _tokenRefreshSubscription?.cancel();
     super.dispose();
   }
 
@@ -1621,19 +1824,20 @@ class _AuthenticatorPageState
             cuenta: cuenta,
           );
 
-          final dispositivoRegistrado =
+          final resultadoRegistro =
           await _registrarDispositivoBackend();
 
           if (!mounted) return;
 
-          if (!dispositivoRegistrado) {
+          if (!resultadoRegistro.exitoso) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
+              SnackBar(
                 content: Text(
-                  'La cuenta TOTP se guardó, pero no se pudo vincular este celular con CrediPlus. Verifica tu conexión e inténtalo nuevamente.',
+                  'La cuenta TOTP se guardó, pero no se pudo vincular este celular: ${resultadoRegistro.mensaje}',
                 ),
                 behavior: SnackBarBehavior.floating,
                 backgroundColor: Colors.red,
+                duration: const Duration(seconds: 5),
               ),
             );
 
@@ -1641,12 +1845,14 @@ class _AuthenticatorPageState
           }
 
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Authenticator configurado y dispositivo vinculado correctamente',
+                resultadoRegistro.mensaje.isNotEmpty
+                    ? resultadoRegistro.mensaje
+                    : 'Authenticator configurado y dispositivo vinculado correctamente',
               ),
               behavior: SnackBarBehavior.floating,
-              backgroundColor: Color(0xFF0F4C81),
+              backgroundColor: const Color(0xFF0F4C81),
             ),
           );
         } catch (e) {
@@ -1843,13 +2049,13 @@ class _AuthenticatorPageState
             cuenta: cuenta,
           );
 
-          final dispositivoRegistrado =
+          final resultadoRegistro =
           await _registrarDispositivoBackend();
 
           debugPrint(
-            dispositivoRegistrado
-                ? 'DISPOSITIVO REGISTRADO CORRECTAMENTE'
-                : 'NO SE PUDO REGISTRAR EL DISPOSITIVO',
+            resultadoRegistro.exitoso
+                ? 'DISPOSITIVO REGISTRADO CORRECTAMENTE: ${resultadoRegistro.mensaje}'
+                : 'NO SE PUDO REGISTRAR EL DISPOSITIVO: ${resultadoRegistro.mensaje}',
           );
 
           if (!mounted) return;
@@ -1857,17 +2063,16 @@ class _AuthenticatorPageState
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Cuenta agregada y guardada correctamente',
+                resultadoRegistro.exitoso
+                    ? 'Cuenta agregada y dispositivo vinculado correctamente'
+                    : 'Cuenta agregada localmente (${resultadoRegistro.mensaje})',
               ),
-              behavior:
-              SnackBarBehavior
-                  .floating,
-              backgroundColor:
-              Color(
-                0xFF0F4C81,
-              ),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: resultadoRegistro.exitoso
+                  ? const Color(0xFF0F4C81)
+                  : Colors.orange.shade800,
             ),
           );
         } catch (e) {

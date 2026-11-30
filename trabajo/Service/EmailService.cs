@@ -4,6 +4,11 @@ using System.Text;
 
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Servicio transaccional para la generación y emisión de notificaciones por correo electrónico (SMTP).
+    /// Maneja códigos de seguridad OTP (registro, recuperación de acceso, vinculación móvil),
+    /// confirmaciones de estado de solicitudes y resúmenes de cronogramas crediticios.
+    /// </summary>
     public class EmailService
     {
         private readonly string remitente = "rafaelhugorosalespapuico@gmail.com";

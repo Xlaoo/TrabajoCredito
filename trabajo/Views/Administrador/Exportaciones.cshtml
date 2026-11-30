@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: Exportaciones.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Auditoría de descargas documentales masivas, catálogo de reportes
+   generados (Excel/PDF) con filtros de fecha, tipo de dato y estados de procesamiento.
+   ============================================================================= *@
 @model List<trabajo.Models.ReporteGenerado>
 @{
 	Layout = "_LayoutAdministrador";
@@ -20,6 +26,7 @@
 }
 
 <div class="admin-page">
+	@* Barra superior de bienvenida e identificación de perfil *@
 	<div class="admin-topbar">
 		<div>
 			<h2>Exportaciones</h2>
@@ -34,6 +41,7 @@
 		</div>
 	</div>
 
+	@* Tarjetas de resumen de exportaciones *@
 	<div class="export-stats">
 		<div class="export-card">
 			<div class="icon purple"><i class="fa-regular fa-file-lines"></i></div>
@@ -56,6 +64,7 @@
 			<span>Pendientes de generar</span>
 		</div>
 	</div>
+	@* Botón de redirección hacia la consola generadora de reportes *@
 	<div class="export-actions">
 		<a asp-controller="Administrador"
 		   asp-action="GenerarReportes"
@@ -65,6 +74,7 @@
 		</a>
 	</div>
 
+	@* Formulario de filtrado por rango de fechas y tipo de recurso *@
 	<form class="filter-box" method="get" asp-action="Exportaciones" asp-controller="Administrador">
 		<div>
 			<label>Fecha inicio</label>

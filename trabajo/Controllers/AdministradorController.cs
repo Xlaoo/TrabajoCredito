@@ -20,6 +20,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace trabajo.Controllers
     {
+        /// <summary>
+        /// Controlador de administración global para el rol de Administrador.
+        /// Supervisa analistas, cartera de clientes, estados de créditos, consolidación de pagos,
+        /// generación de reportes avanzados en Excel (ClosedXML) y PDF (QuestPDF), centro de notificaciones y configuración.
+        /// </summary>
         [Authorize(Roles = "Administrador")]
         public class AdministradorController : Controller
         {

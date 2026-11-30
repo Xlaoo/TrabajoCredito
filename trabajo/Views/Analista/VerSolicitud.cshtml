@@ -1,3 +1,10 @@
+@* =============================================================================
+   VISTA: VerSolicitud.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Consola integral de dictamen crediticio: perfil socioeconómico del cliente,
+   velocímetro de riesgo crediticio, editor enriquecido de observaciones, historial crediticio
+   externo, generación de propuestas alternativas y chat directo con el cliente.
+   ============================================================================= *@
 @model trabajo.Models.SolicitudCredito
 @using trabajo.Models
 @using trabajo.Service
@@ -7,12 +14,14 @@
     ViewData["Title"] = "Ver Solicitud";
     ViewData["ActivePage"] = "VerSolicitud";
 
+    // Verificación de integridad de perfil financiero
     if (Model.PERFIL_FINANCIERO == null)
     {
         <text>No existe perfil financiero</text>
         return;
     }
 
+    // Cálculos de capacidad de pago y endeudamiento sugerido
     var evaluacion = ViewBag.EvaluacionRiesgo as ResultadoEvaluacionRiesgo;
     decimal capacidadPago = evaluacion?.CapacidadPago ?? (Model.PERFIL_FINANCIERO.IngresoMensual * 0.30m);
     decimal disponiblePrestamo = evaluacion?.DisponiblePrestamo ?? (capacidadPago * 10.5m);
@@ -33,6 +42,7 @@
 
     int totalHistorial = activas + pagadas + vencidas;
 
+    // Métricas del velocímetro de scoring
     string nivelRiesgo = evaluacion?.NivelRiesgo ?? "MEDIO";
     string claseColor = evaluacion?.ClaseColor ?? "medio";
     string posicionAguja = evaluacion?.PosicionAguja ?? "-20deg";
@@ -46,8 +56,10 @@
     <link rel="stylesheet" href="~/css/analista-css/ver-solicitud.css" asp-append-version="true" />
 }
 
+@* Token antifalsificación para peticiones AJAX de resolución *@
 @Html.AntiForgeryToken()
 
+@* Bloque de metadatos de contexto consumido por ver-solicitud.js *@
 <div id="solicitudContexto"
      data-id-solicitud="@Model.Id_Solicitud"
      data-esta-en-evaluacion="@(estaEnEvaluacion ? "true" : "false")"
@@ -59,6 +71,7 @@
 <div class="content">
 
     <div class="contenedor">
+        @* Navegación de retorno al listado de solicitudes *@
         <div class="top-bar">
 
             <a id="btnRegresar"
@@ -77,8 +90,10 @@
             Estado: @Model.Estado
         </div>
 
+        @* --- CUADRÍCULA SUPERIOR: DATOS PERSONALES Y RESUMEN FINANCIERO --- *@
         <div class="fila-superior">
 
+            @* Tarjeta: Información identificatoria y de contacto del titular *@
             <div class="card card-personal">
 
                 <h3>DATOS PERSONALES</h3>
@@ -125,6 +140,7 @@
 
             </div>
 
+            @* Columna: Perfil financiero y balance mensual de ingresos/egresos *@
             <div class="perfil-columna-cards">
 
                 <div class="card card-financiero card-relativo">

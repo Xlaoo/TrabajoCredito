@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: reportesAdministrador.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Tablero de inteligencia financiera y analítica: evolución temporal
+   de solicitudes, gráficos de distribución por producto, volumen de cartera y mora.
+   ============================================================================= *@
 @using trabajo.Models.ViewModels
 @model trabajo.Models.ViewModels.AdminReportesViewModel
 
@@ -11,6 +17,7 @@
     <link rel="stylesheet" href="~/css/administrador-css/reportes-administrador.css" asp-append-version="true" />
 }
 
+@* Barra superior con identificación de administrador *@
 <div class="top-navbar-view">
 
     <div class="navbar-left">
@@ -19,29 +26,26 @@
 
     <div class="navbar-right">
 
-
         <div class="navbar-user-box">
 
-            <!-- Textos apilados (Nombre y Correo) -->
             <div class="profile-user-info">
                 <span class="user-name">@User.Identity?.Name @User.FindFirst("Apellido")?.Value</span>
                 <span class="user-email">@User.FindFirst("Correo")?.Value</span>
             </div>
 
-            <!-- La flecha hacia abajo (Chevron) -->
             <i class="fas fa-chevron-down profile-chevron"></i>
 
         </div>
     </div>
 </div>
 
-<!-- ── TÍTULO ── -->
+@* Título principal de analítica *@
 <div class="reportes-titulo">
     <h1>Reportes</h1>
     <p>Estadísticas y análisis detallados de la plataforma</p>
 </div>
 
-<!-- ── FILTROS ── -->
+@* Formulario de filtrado para consulta analítica *@
 <div class="filtros-card">
     <form method="get" asp-action="reportesAdministrador" asp-controller="Administrador" class="filtros-form">
         <div class="filtro-grupo">
@@ -73,7 +77,6 @@
             </select>
         </div>
 
-        <!-- Falta agregar los métodos de exportación-->
         <div class="filtro-acciones">
 
             <button type="submit" class="btn-buscar">

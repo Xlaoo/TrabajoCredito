@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: CentroNotificaciones.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Panel de control de comunicaciones masivas e institucionales,
+   estadísticas de entrega (enviadas, entregadas, fallidas) y emisión de alertas.
+   ============================================================================= *@
 @model List<trabajo.Models.NotificacionAdmin>
 @{
     Layout = "_LayoutAdministrador";
@@ -10,6 +16,7 @@
 }
 
 <div class="notif-page">
+    @* Alertas de feedback tras emisión de notificaciones *@
     @if (TempData["OkNotificacion"] != null)
     {
         <div class="alert-ok-notif">
@@ -26,6 +33,7 @@
         </div>
     }
 
+    @* Cabecera institucional *@
     <div class="notif-topbar">
         <div>
             <h2>Centro de Notificaciones</h2>
@@ -43,6 +51,7 @@
         </div>
     </div>
 
+    @* Tarjetas métricas de desempeño de entrega de mensajes *@
     <div class="notif-stats">
         <div class="notif-stat-card">
             <div class="stat-icon purple"><i class="fa-regular fa-bell"></i></div>

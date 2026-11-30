@@ -1,12 +1,19 @@
+@* =============================================================================
+   VISTA: CalendarioRevisiones.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Agenda visual de revisiones de préstamos y vencimientos con FullCalendar,
+   panel lateral de filtros y modal de visualización de detalles del préstamo.
+   ============================================================================= *@
 @model List<trabajo.Models.RevisionCalendarioViewModel>
 @{
+    // Limpieza de layout inicial y fijación de la plantilla maestra de analista
     Layout = null;
-
     Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
     ViewData["Title"] = "Inicio";
     ViewData["ActivePage"] = "CalendarioRevisiones";
 }
 
+@* Secciones de estilos específicos para el motor de calendario y panel lateral *@
 @section Styles {
     <link rel="stylesheet" href="~/css/analista-css/fullcalendar.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/analista-css/calendario-revisiones.css" asp-append-version="true" />
@@ -16,9 +23,11 @@
 
     <div class="calendar-layout">
 
+        @* --- Contenedor principal de FullCalendar --- *@
         <div class="calendar-card">
             <h2>Calendario de Revisiones</h2>
 
+            @* Estadísticas resumidas del mes en curso *@
             <div class="calendar-top-stats">
                 <div class="mini-stat aprobaciones-stat">
                     <div class="mini-icon">✅</div>
@@ -29,14 +38,17 @@
                 </div>
             </div>
 
+            @* Nodo contenedor donde la librería FullCalendar renderiza el DOM interactivo *@
             <div id="calendar"></div>
         </div>
 
+        @* --- Panel lateral con listado de próximas revisiones y buscador --- *@
         <aside class="revisiones-panel">
 
             <h3>Próximas Revisiones</h3>
             <small>Todos los préstamos aprobados</small>
 
+            @* Campo de búsqueda rápida en tiempo real por nombre de cliente o DNI *@
             <div class="buscador-revisiones">
                 <input type="text"
                        id="buscarCliente"
@@ -44,9 +56,9 @@
                 <span>🔍</span>
             </div>
 
+            @* Cálculos de fechas y agrupaciones utilizando la hora oficial de Perú (UTC-5) *@
             @{
                 var aprobados = Model;
-
                 var hoy = trabajo.Service.PeruTimeHelper.TodayPeru;
 
                 var revisionesHoy = aprobados
@@ -59,6 +71,7 @@
                 var proxima = aprobados.FirstOrDefault(x => x.FechaRevisionPeru.Date >= hoy);
             }
 
+            @* Indicadores cuantitativos del panel lateral *@
             <div class="panel-stats">
                 <div class="panel-stat">
                     <div class="stat-icon">📅</div>
@@ -79,6 +92,7 @@
                 </div>
             </div>
 
+            @* Ficha destacada del evento o revisión cronológicamente más próxima *@
             @if (proxima != null)
             {
                 <div class="proxima-box">
@@ -98,6 +112,7 @@
 
             <h4 class="lista-title">Lista de revisiones</h4>
 
+            @* Elementos individuales de la lista con atributos data para filtrado dinámico *@
             <div class="revision-list">
                 @foreach (var p in aprobados)
                 {
@@ -118,6 +133,7 @@
                             <small>@p.HoraRevisionTexto</small>
                         </div>
 
+                        @* Botón de inspección modal por ID de solicitud *@
                         <button type="button"
                                 class="btn-eye"
                                 data-id="@p.Id_Solicitud">
@@ -137,6 +153,7 @@
 
 </main>
 
+@* --- Modal Bootstrap para visualización detallada de la revisión seleccionada --- *@
 <div class="modal fade" id="detalleModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-detalle-limpio">
@@ -145,6 +162,7 @@
     </div>
 </div>
 
+@* Serialización de eventos a bloque JSON seguro para consumo por el script de FullCalendar *@
 @{
     var eventosCalendario = Model.Select(p => new {
         id = p.Id_Solicitud.ToString(),
@@ -156,6 +174,7 @@
 }
 <script id="calendarioEventosData" type="application/json">@Html.Raw(eventosJson)</script>
 
+@* Inyección de bibliotecas y scripts propios para el funcionamiento del calendario *@
 @section Scripts {
     <script src="~/lib/fullcalendar/index.global.min.js" asp-append-version="true"></script>
     <script src="~/js/analista-js/calendario-revisiones.js" asp-append-version="true"></script>

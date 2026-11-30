@@ -1,4 +1,11 @@
+@* =============================================================================
+   VISTA: ContactarSoporte.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Centro de soporte técnico interno para analistas, envío de tickets,
+   preguntas frecuentes interactivas y chat en tiempo real con el Administrador vía SignalR.
+   ============================================================================= *@
 @{
+    // Plantilla maestra para el rol analista y configuración de títulos
     Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
     ViewData["Title"] = "Contactar Soporte";
     ViewData["ActivePage"] = "ContactarSoporte";
@@ -8,12 +15,12 @@
     <link rel="stylesheet" href="~/css/analista-css/contactar-soporte.css" asp-append-version="true" />
 }
 
-
-
+@* Atributo data-solicitud-ref para vincular tickets a un préstamo en caso de abrirse desde una evaluación *@
 <div class="layout" data-solicitud-ref="@(ViewBag.SolicitudReferencia ?? "")">
 
     <main class="content">
 
+        @* Cabecera principal con bienvenida y enlace al perfil *@
         <div class="top-soporte">
             <div>
                 <h1>Centro de Soporte</h1>
@@ -32,6 +39,7 @@
             </a>
         </div>
 
+        @* Tarjetas de canales de atención oficiales de CrediPlus *@
         <div class="contact-grid">
 
             <div class="contact-card">
@@ -80,8 +88,10 @@
 
         </div>
 
+        @* Cuadrícula de gestión: Formulario de ticket y Preguntas Frecuentes *@
         <div class="soporte-grid">
 
+            @* Panel: Formulario de emisión de ticket de soporte *@
             <section class="panel">
                 <div class="panel-title">
                     <i class="fas fa-comments"></i>
@@ -114,6 +124,7 @@
                         <i class="fas fa-paper-plane"></i>
                         Enviar Solicitud
                     </button>
+                    @* Disparador del modal de mensajería instantánea con el administrador *@
                     <button type="button"
                             class="btn-enviar"
                             data-bs-toggle="modal"
@@ -128,6 +139,7 @@
                 </form>
             </section>
 
+            @* Panel: Acordeón interactivo de preguntas y respuestas operativas *@
             <section class="panel">
                 <div class="panel-title">
                     <i class="fas fa-question"></i>
@@ -241,6 +253,7 @@
 
                 </div>
 
+                @* Botón expansor para ver el set secundario de preguntas frecuentes *@
                 <button type="button" class="btn-faq" id="btnMostrarMasFaq">
                     <span id="textoFaq">Ver todas las preguntas</span>
                     <i class="fas fa-chevron-right ml-12"></i>
@@ -249,6 +262,7 @@
 
         </div>
 
+        @* Bloque inferior de compromiso de servicio y seguridad institucional *@
         <div class="bottom-soporte">
 
             <div class="bottom-item compromiso-pro">
@@ -281,6 +295,8 @@
 
     </main>
 </div>
+
+@* --- Modal de Chat en Tiempo Real con el Administrador (SignalR) --- *@
 <div class="modal fade" id="modalChatAdmin" tabindex="-1" data-admin-id="@ViewBag.IdAdministrador" data-analista-id="@ViewBag.IdAnalista">
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content modal-chat-custom">
@@ -292,12 +308,12 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-
             <div class="modal-body p-0">
                 <div class="analistas-panel chat-panel">
                     <div class="analistas-panel-header">
                         <div>
                             <h3 class="analistas-panel-title">Chat con Administrador</h3>
+                            @* Indicador en tiempo real de presencia del Administrador *@
                             <span id="chatEstadoAdmin" class="chat-estado @(ViewBag.AdminActivo == true ? "activo" : "inactivo")">
                                 <i class="fas fa-circle"></i>
                                 <span id="chatEstadoAdminTexto">@(ViewBag.AdminActivo == true ? "Administrador Activo" : "Administrador Inactivo")</span>
@@ -311,6 +327,7 @@
                         <span id="chatAlertaErrorTexto"></span>
                     </div>
 
+                    @* Historial de conversación cargado desde base de datos *@
                     <div class="chat-messages" id="chatMensajesAdmin">
                         @if (ViewBag.MensajesAdmin != null)
                         {
@@ -328,6 +345,7 @@
                         }
                     </div>
 
+                    @* Formulario de envío de nuevo mensaje al socket *@
                     <form class="chat-form" id="formChatAdmin">
                         <input type="text"
                                id="mensajeAdminInput"
@@ -343,6 +361,8 @@
         </div>
     </div>
 </div>
+
+@* Inclusión de cliente SignalR y script de soporte *@
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"
             integrity="sha384-mU1xC5yC2LldSW74Rj1Ax8wPiLw/28V5eh51uKJMlBbRVsOtUYd4xyzNsgIAJARB"

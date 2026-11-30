@@ -1,5 +1,16 @@
+@*
+    ==============================================================================
+    VISTA RAZOR: ACCESO DENEGADO / HTTP 403 (CrediPlus)
+    Propósito: Pantalla de seguridad emitida cuando un usuario autenticado intenta acceder a un recurso
+               o panel para el cual su rol actual ("Cliente", "Analista", "Administrador") no posee autorización.
+    Componentes: Insignia 403, mensaje explicativo, redirección inteligente según el rol del usuario y opción de cierre de sesión.
+    ==============================================================================
+*@
 @{
+    // Define vista independiente sin layout compartido para aislamiento total
     Layout = null;
+
+    // Emite código de estado HTTP 403 Forbidden explícito
     Context.Response.StatusCode = 403;
 }
 
@@ -147,6 +158,7 @@
 </head>
 <body>
     <div class="error-card">
+        @* SECCIÓN INFORMATIVA: Encabezado y descripción de la restricción de seguridad *@
         <div class="badge-403">HTTP 403 · Prohibido</div>
         
         <div class="icon-circle">
@@ -160,6 +172,7 @@
             Tu rol actual no tiene autorización para ejecutar esta operación.
         </p>
 
+        @* SECCIÓN DE NAVEGACIÓN INTELIGENTE: Calcula la ruta de retorno segura según el rol del usuario autenticado *@
         @{
             string destinoUrl = Url.Action("IniciarSesion", "Login");
             string destinoTexto = "Ir al inicio de sesión";
@@ -184,10 +197,12 @@
             }
         }
 
+        @* BOTÓN DE ACCIÓN PRINCIPAL: Redirige al panel correspondiente del usuario *@
         <a href="@destinoUrl" class="btn-panel">
             <span>🏠</span> @destinoTexto
         </a>
 
+        @* BOTÓN DE CIERRE DE SESIÓN: Permite desautenticar la cuenta actual para cambiar de usuario *@
         @if (User?.Identity?.IsAuthenticated == true)
         {
             <a href="@Url.Action("CerrarSesion", "Login")" class="btn-logout">
@@ -195,6 +210,7 @@
             </a>
         }
 
+        @* PIE DE PÁGINA: Nota de auditoría de seguridad RBAC *@
         <div class="footer-note">
             CrediPlus Security · Control de Acceso Basado en Roles (RBAC)
         </div>

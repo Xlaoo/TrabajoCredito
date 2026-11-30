@@ -1,4 +1,14 @@
-﻿window.addEventListener("load", function () {
+/**
+ * =============================================================================
+ * SCRIPT: config-global.js
+ * MÓDULO: Frontend de Preferencias y Accesibilidad (CrediPlus)
+ * DESCRIPCIÓN: Administra la persistencia en LocalStorage y aplicación en tiempo
+ * de ejecución de las preferencias de usuario (modo oscuro, contrastes, fuentes).
+ * =============================================================================
+ */
+
+// Carga inicial y restauración de preferencias almacenadas
+window.addEventListener("load", function () {
     let guardado = localStorage.getItem("configCrediPlus");
 
     if (guardado) {
@@ -8,6 +18,9 @@
     }
 });
 
+/**
+ * Recopila los valores de los controles del DOM y los guarda en LocalStorage.
+ */
 function guardarConfiguracion() {
     let config = {
         modoVisual: document.getElementById("modoVisual")?.value || "claro",

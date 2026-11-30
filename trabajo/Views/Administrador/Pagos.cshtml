@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: Pagos.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Supervisión global de pagos de cuotas y devoluciones, métricas de
+   recaudación mensual, filtros por entidad bancaria/estado y modal de inspección.
+   ============================================================================= *@
 @model trabajo.Models.ViewModels.AdminPagosViewModel
 
 @{
@@ -12,6 +18,7 @@
 
 <div class="pagos-page">
 
+	@* Barra superior de bienvenida e identidad *@
 	<div class="pagos-topbar">
 		<div>
 			<strong>Bienvenido Administrador</strong>
@@ -29,11 +36,13 @@
 		</div>
 	</div>
 
+	@* Título de vista *@
 	<div class="pagos-title">
 		<h1>Pagos</h1>
 		<p>Gestiona y consulta todos los pagos registrados</p>
 	</div>
 
+	@* Tarjetas métricas de recaudación mensual *@
 	<div class="pagos-cards">
 		<div class="pago-card">
 			<div class="pago-icon bg-purple"><i class="fa-solid fa-wallet"></i></div>
@@ -64,6 +73,7 @@
 		</div>
 	</div>
 
+	@* Grilla y filtros de auditoría de transacciones *@
 	<div class="pagos-table-card">
 
 		<form method="get" asp-action="Pagos" asp-controller="Administrador" class="pagos-filtros">

@@ -14,6 +14,12 @@ using ClosedXML.Excel;
 
 namespace trabajo.Controllers
 {
+    /// <summary>
+    /// Controlador operativo para el rol de Analista de Crédito.
+    /// Gestiona la bandeja de solicitudes pendientes de evaluación, cálculo de scoring y riesgos,
+    /// formulación de contrapropuestas financieras con validaciones server-side, conciliación de comprobantes
+    /// de pago de cuotas, calendario de revisiones y mensajería en tiempo real con clientes.
+    /// </summary>
     [Authorize(Roles = "Analista")]
     public class AnalistaController : Controller
     {

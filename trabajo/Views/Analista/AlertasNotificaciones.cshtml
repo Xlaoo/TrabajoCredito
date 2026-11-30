@@ -1,11 +1,19 @@
+@* =============================================================================
+   VISTA: AlertasNotificaciones.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Panel de monitoreo de eventos operativos, solicitudes críticas,
+   revisiones programadas y calificaciones de servicio asociadas al analista.
+   ============================================================================= *@
 @model trabajo.Models.ViewModels.AlertasNotificacionesViewModel
 
 @{
+    // Asignación de plantilla maestra para analistas y metadatos de navegación
     Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
     ViewData["Title"] = "Alertas y Notificaciones";
     ViewData["ActivePage"] = "AlertasNotificaciones";
 }
 
+@* --- Barra superior de bienvenida y acceso al perfil del analista --- *@
 <div class="top-bar">
 
     <div>
@@ -22,6 +30,7 @@
         </p>
     </div>
 
+    @* Enlace directo a la vista de perfil del analista logueado *@
     <a href="@Url.Action("PerfilAnalista", "Analista")"
        class="profile-box profile-link">
 
@@ -47,8 +56,10 @@
 
 </div>
 
+@* --- Tarjetas métricas de resumen de alertas por severidad y categoría --- *@
 <div class="stats">
 
+    @* Alertas críticas que requieren intervención inmediata *@
     <div class="stat-card">
         <div class="card-top top-rojo">
             <div class="card-icon">🔔</div>
@@ -57,6 +68,7 @@
         <div class="card-label">Alertas Críticas Recientes</div>
     </div>
 
+    @* Notificaciones de solicitudes pendientes de revisión o reprogramadas *@
     <div class="stat-card">
         <div class="card-top top-amber">
             <div class="card-icon">🕐</div>
@@ -65,6 +77,7 @@
         <div class="card-label">Notificaciones de Revisión Pendiente</div>
     </div>
 
+    @* Mensajes informativos y avisos generales del sistema *@
     <div class="stat-card">
         <div class="card-top top-blue">
             <div class="card-icon">💬</div>
@@ -73,6 +86,7 @@
         <div class="card-label">Notificaciones Informativas</div>
     </div>
 
+    @* Feedback recibido por parte de clientes tras evaluación *@
     <div class="stat-card">
         <div class="card-top top-purple">
             <div class="card-icon">⭐</div>
@@ -83,10 +97,12 @@
 
 </div>
 
+@* --- Contenedor principal: Tabla interactiva y panel lateral de alertas rápidas --- *@
 <div class="seccion-principal">
 
     <div class="seccion-tabla">
 
+        @* Encabezado de la tabla con control de filtrado dinámico en frontend *@
         <div class="tabla-header">
             <h2>Listado Completo de Alertas y Notificaciones</h2>
             <select class="filtro-select" id="filtroSelectAlertas">
@@ -98,6 +114,7 @@
             </select>
         </div>
 
+        @* Grilla detallada de alertas *@
         <table class="tabla-alertas">
             <thead>
                 <tr>
@@ -109,10 +126,12 @@
                 </tr>
             </thead>
             <tbody>
+                @* Renderizado iterativo de cada notificación registrada *@
                 @foreach (var alerta in Model.Alertas)
                 {
                     <tr data-prioridad="@alerta.Prioridad">
                         <td>
+                            @* Distintivo visual según la criticidad (rojo, amarillo, azul, morado) *@
                             <span class="badge-prioridad badge-@alerta.Prioridad">
                                 @alerta.PrioridadEtiqueta
                             </span>
@@ -132,10 +151,12 @@
                         </td>
                         <td>
                             <div class="accion-btns">
+                                @* Botón para navegar al detalle contextual de la alerta *@
                                 <a href="@alerta.UrlOjo"
                                    class="btn-accion"
                                    title="Ver detalle">👁</a>
 
+                                @* Botón para marcar la notificación como leída/vista vía AJAX *@
                                 @if (alerta.Tipo != "revision")
                                 {
                                     <button type="button"
@@ -155,6 +176,7 @@
 
     </div>
 
+    @* --- Panel lateral derecho: Vista compacta de alertas en tiempo real --- *@
     <div class="alertas-rapidas">
 
         <div class="alertas-rapidas-header">
@@ -164,6 +186,7 @@
 
         <div class="alertas-rapidas-scroll">
 
+            @* Lista resumida con desplazamiento vertical *@
             @foreach (var alerta in Model.Alertas)
             {
                 <div class="alerta-rapida-item @alerta.Prioridad">
@@ -182,6 +205,7 @@
 
 </div>
 
+@* Inyección de scripts frontend de filtrado y consumo de endpoints de notificación *@
 @section Scripts {
     <script src="~/js/analista-js/alertas-notificaciones.js" asp-append-version="true"></script>
 }

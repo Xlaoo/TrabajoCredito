@@ -1,11 +1,19 @@
-﻿@model ErrorViewModel
+@* =============================================================================
+   VISTA: Error.cshtml
+   MÓDULO: Vistas Compartidas (CrediPlus)
+   DESCRIPCIÓN: Página de captura de excepciones no controladas en entorno de desarrollo
+   y despliegue seguro con correlación por Request ID para trazabilidad de errores.
+   ============================================================================= *@
+@model ErrorViewModel
 @{
     ViewData["Title"] = "Error";
 }
 
+@* Mensaje de error general *@
 <h1 class="text-danger">Error.</h1>
 <h2 class="text-danger">An error occurred while processing your request.</h2>
 
+@* Identificador único de solicitud para depuración en logs *@
 @if (Model.ShowRequestId)
 {
     <p>
@@ -13,6 +21,7 @@
     </p>
 }
 
+@* Instrucciones de seguridad sobre el entorno Development vs Production *@
 <h3>Development Mode</h3>
 <p>
     Swapping to <strong>Development</strong> environment will display more detailed information about the error that occurred.

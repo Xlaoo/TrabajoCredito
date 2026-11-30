@@ -1,3 +1,9 @@
+@* =============================================================================
+   VISTA: PerfilAdministrador.cshtml
+   MÓDULO: Portal de Administración (CrediPlus)
+   DESCRIPCIÓN: Panel de autogestión de perfil administrativo: datos personales,
+   cambio de credenciales con validación de complejidad y configuración de alertas.
+   ============================================================================= *@
 @model trabajo.Models.Usuario
 
 @{
@@ -9,11 +15,12 @@
     <link rel="stylesheet" href="~/css/administrador-css/perfil-administrador.css" asp-append-version="true" />
 }
 
-<!-- Título de la Vista (Fuera de los contenedores de cuadrícula) -->
+@* Encabezado descriptivo de la vista *@
 <div class="reportes-titulo reportes-titulo-top">
     <h1>Mi Perfil</h1>
     <p>Administra tu información personal y preferencias de cuenta.</p>
 
+    @* Notificaciones de resultado tras guardar cambios *@
     @if (TempData["MensajeOk"] != null)
     {
         <div class="alert alert-success mt-2">@TempData["MensajeOk"]</div>
@@ -24,21 +31,18 @@
     }
 </div>
 
+@* Atributos data para la lógica de verificación por token OTP *@
 <div id="perfilAdminDatos"
      class="d-none"
      data-correo-original="@Model.Correo"
      data-url-enviar-codigo="@Url.Action("EnviarCodigoPerfilAdministrador", "Administrador")"
      data-url-preferencias="@Url.Action("ActualizarPreferenciasNotificaciones", "Administrador")"></div>
 
-<!-- ==========================================================================
-     EL TABLERO CENTRAL (Contenedor Grid que agrupa los bloques 2, 3, 4 y 5)
-     ========================================================================== -->
-
+@* --- CUADRÍCULA DE PERFIL Y SEGURIDAD --- *@
 <div class="perfil-base-grid perfil-base-grid-top">
-    <!-- CONTENEDOR 1: Información Personal (Fila 1, Izquierda) -->
+    @* Tarjeta izquierda: Resumen de identidad y datos de contacto *@
     <div class="perfil-tarjeta info-personal-flex">
 
-        <!-- Sección del Avatar Centrado -->
         <div class="avatar-seccion">
             <div class="avatar-contenedor perfil-avatar-moderno">
                 <div class="perfil-avatar-iniciales">
@@ -49,10 +53,8 @@
             <span class="perfil-rol-etiqueta">Administrador</span>
         </div>
 
-        <!-- Separador sutil intermedio -->
         <hr class="perfil-divisor" />
 
-        <!-- Sección de Información y Fechas de Acceso -->
         <div class="info-detalles-lista">
 
             <div class="info-detalle-item">

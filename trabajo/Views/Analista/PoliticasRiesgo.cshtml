@@ -1,4 +1,11 @@
+@* =============================================================================
+   VISTA: PoliticasRiesgo.cshtml
+   MÓDULO: Portal de Analistas de Crédito (CrediPlus)
+   DESCRIPCIÓN: Manual normativo interno con niveles de riesgo, matriz de criterios
+   socioeconómicos, workflow de dictamen, alertas operativas y límites de autonomía.
+   ============================================================================= *@
 @{
+    // Plantilla base para analistas y metadatos de navegación
     Layout = "~/Views/Shared/_LayoutAnalista.cshtml";
     ViewData["Title"] = "Politicas de Riesgo";
     ViewData["ActivePage"] = "PoliticasRiesgo";
@@ -10,12 +17,14 @@
 <div class="layout">
 		<main class="content">
 
+			@* Cabecera institucional de normativas de riesgo *@
 			<div class="top-politicas">
 				<div>
 					<h1>Políticas de Riesgo</h1>
 					<p>Lineamientos y criterios que el analista debe seguir para evaluar, aprobar u observar solicitudes de crédito.</p>
 				</div>
 
+			@* Acceso directo al perfil del analista *@
 			<a href="@Url.Action("PerfilAnalista", "Analista")" class="perfil-analista perfil-link">
 				<div class="perfil-avatar">
 					<i class="fas fa-user"></i>
@@ -28,11 +37,13 @@
 			</a>
 			</div>
 
+			@* --- SECCIÓN 1: NIVELES DE RIESGO CREDITICIO --- *@
 			<section class="panel-principal">
 
 				<h2>1. Niveles de Riesgo y Acciones Recomendadas</h2>
 
 				<div class="riesgo-grid">
+					@* Nivel: Bajo Riesgo -> Acción Aprobatoria *@
 					<div class="riesgo-card bajo">
 						<div class="riesgo-icon"><i class="fas fa-check"></i></div>
 						<h3>RIESGO BAJO</h3>
@@ -40,6 +51,7 @@
 						<button>ACCIÓN: APROBAR</button>
 					</div>
 
+					@* Nivel: Riesgo Medio -> Acción de Revisión y Documentación *@
 					<div class="riesgo-card medio">
 						<div class="riesgo-icon"><i class="fas fa-exclamation"></i></div>
 						<h3>RIESGO MEDIO</h3>
@@ -47,6 +59,7 @@
 						<button>ACCIÓN: REVISAR</button>
 					</div>
 
+					@* Nivel: Riesgo Alto -> Acción de Observación o Contraoferta *@
 					<div class="riesgo-card alto">
 						<div class="riesgo-icon"><i class="fas fa-triangle-exclamation"></i></div>
 						<h3>RIESGO ALTO</h3>
@@ -54,6 +67,7 @@
 						<button>ACCIÓN: OBSERVAR</button>
 					</div>
 
+					@* Nivel: Riesgo Crítico -> Denegación Inmediata *@
 					<div class="riesgo-card critico">
 						<div class="riesgo-icon"><i class="fas fa-xmark"></i></div>
 						<h3>RIESGO CRÍTICO</h3>
@@ -61,6 +75,7 @@
 						<button>ACCIÓN: RECHAZAR</button>
 					</div>
 
+					@* Ficha de objetivo institucional de prudencia financiera *@
 					<div class="objetivo-card">
 						<h3><i class="fas fa-bullseye"></i> Objetivo</h3>
 						<p>
@@ -76,8 +91,9 @@
 
 			</section>
 
+			@* --- SECCIÓN 2: MATRIZ DE CRITERIOS Y FLUJO OPERATIVO --- *@
 			<div class="politicas-grid">
-
+				@* Tabla normativa de condiciones e impacto en scoring *@
 				<section class="politica-card grande">
 					<h2>2. Criterios de Evaluación</h2>
 
@@ -142,6 +158,7 @@
 					</div>
 				</section>
 
+				@* Diagrama secuencial de 7 pasos para dictaminar una solicitud *@
 				<section class="politica-card">
 					<h2>3. Proceso de Evaluación</h2>
 
@@ -158,8 +175,10 @@
 
 			</div>
 
+			@* --- SECCIÓN 3: ALERTAS, BUENAS PRÁCTICAS Y LÍMITES POR CARGO --- *@
 			<div class="bottom-grid">
 
+				@* Disparadores automáticos de advertencia en frontend/backend *@
 				<div class="mini-politica alerta">
 					<h2>4. Alertas Automáticas</h2>
 					<ul>
@@ -172,6 +191,7 @@
 					<i class="fas fa-triangle-exclamation dibujo-alerta"></i>
 				</div>
 
+				@* Decálogo de recomendaciones analíticas *@
 				<div class="mini-politica recomendacion">
 					<h2>5. Recomendaciones Generales</h2>
 					<ul>
@@ -184,6 +204,7 @@
 					<i class="fas fa-user-check dibujo-reco"></i>
 				</div>
 
+				@* Matriz de autonomía de montos de desembolso según rango jerárquico *@
 				<div class="mini-politica limites">
 					<h2>6. Límites de Aprobación</h2>
 
@@ -213,6 +234,7 @@
 
 			</div>
 
+			@* Pie de control de versiones y auditoría documental *@
 			<div class="version-politica">
 				<span><i class="fas fa-circle-info"></i> Estas políticas pueden actualizarse. Consulta siempre la versión vigente.</span>
 				<span>Versión actual: 1.0</span>

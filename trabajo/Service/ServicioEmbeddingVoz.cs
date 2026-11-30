@@ -7,10 +7,18 @@ using System.Numerics;
 using System.Diagnostics;
 namespace trabajo.Service
 {
+    /// <summary>
+    /// Servicio de biometría vocal basado en modelos de Deep Learning (ECAPA-TDNN ONNX).
+    /// Ejecuta la extracción de vectores matemáticos de voz (embeddings) a partir de muestras de audio normalizadas a 16kHz PCM,
+    /// permitiendo la verificación de identidad del cliente mediante cálculo de similitud de coseno.
+    /// </summary>
     public class ServicioEmbeddingVoz
     {
         private readonly InferenceSession _sesion;
 
+        /// <summary>
+        /// Inicializa el motor de inferencia ONNX cargando los pesos pre-entrenados del modelo ECAPA-TDNN.
+        /// </summary>
         public ServicioEmbeddingVoz()
         {
             string rutaModelo = Path.Combine(

@@ -1,7 +1,11 @@
-// ====================================================================
-// CREDIPLUS - REGISTRO DE USUARIOS
-// Script modular externo sin dependencias inline para CSP estricta
-// ====================================================================
+/**
+ * ==============================================================================
+ * JAVASCRIPT: REGISTRO DE NUEVOS CLIENTES (CrediPlus)
+ * Responsabilidad: Validación interactiva del formulario de registro, verificación de formato
+ *                  de DNI y celular peruano, medidor de fuerza de contraseñas OWASP ASVS,
+ *                  flujo de verificación de correo mediante código OTP y envío con Google reCAPTCHA v3.
+ * ==============================================================================
+ */
 
 (function () {
     "use strict";
