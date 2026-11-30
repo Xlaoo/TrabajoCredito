@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:otp/otp.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -356,14 +357,51 @@ class _AuthenticatorPageState
 
   bool _cargando = true;
   String? _errorAlmacenamiento;
-  static const bool _usarBackendLocal = true;
+  /// URL oficial de producción en Northflank
+  static const String _urlProduccion =
+      'https://p01--trabajocredito--bg88tvjkmfhg.code.run';
 
+  /// URL de desarrollo local por defecto
+  static const String _urlLocalPorDefecto = 'http://192.168.18.13:5280';
+
+  /// Permite sobrescribir el entorno mediante --dart-define=ENTORNO=local o --dart-define=ENTORNO=prod
+  static const String _entornoConfigurado =
+      String.fromEnvironment('ENTORNO', defaultValue: '');
+
+  /// Permite especificar una URL de backend personalizada mediante --dart-define=BACKEND_URL=http://...
+  static const String _backendUrlConfigurado =
+      String.fromEnvironment('BACKEND_URL', defaultValue: '');
+
+  /// Determina si la app debe usar el backend local.
+  /// En modo Release (kReleaseMode), SIEMPRE usa producción salvo que se especifique
+  /// explícitamente ENTORNO=local mediante --dart-define para pruebas deliberadas.
+  /// En modo Debug / Profile, puede usar local por defecto para facilitar el desarrollo.
+  static bool get _usarBackendLocal {
+    if (_entornoConfigurado == 'prod') {
+      return false;
+    }
+    if (_entornoConfigurado == 'local') {
+      return true;
+    }
+    // En modo Release, por seguridad estricta, siempre usa producción por defecto.
+    if (kReleaseMode) {
+      return false;
+    }
+    // En modo Debug / desarrollo, usa local por defecto.
+    return true;
+  }
+
+  /// URL base calculada de forma segura para las peticiones HTTP
   String get _backendBaseUrl {
-    if (_usarBackendLocal) {
-      return 'http://192.168.18.13:5280';
+    if (_backendUrlConfigurado.trim().isNotEmpty) {
+      return _backendUrlConfigurado.trim().replaceAll(RegExp(r'/+$'), '');
     }
 
-    return 'https://p01--trabajocredito--bg88tvjkmfhg.code.run';
+    if (_usarBackendLocal) {
+      return _urlLocalPorDefecto;
+    }
+
+    return _urlProduccion;
   }
   bool get _tieneCuenta =>
       _secretTotp.trim().isNotEmpty;
