@@ -3,7 +3,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (container) {
         const mostrarConfirmacion = container.dataset.mostrarConfirmacion;
         const pendiente = container.dataset.pendiente;
-        if (mostrarConfirmacion === "true" || pendiente === "True") {
+        const tieneError = container.dataset.tieneError === "true";
+        if (!tieneError && (mostrarConfirmacion === "true" || pendiente === "True")) {
             mostrarPaso(4);
         }
     }

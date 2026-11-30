@@ -13,7 +13,8 @@
 <body>
 <div class="page" id="solicitarCreditoContainer"
      data-mostrar-confirmacion="@TempData["MostrarConfirmacion"]"
-     data-pendiente="@ViewBag.MostrarConfirmacion">
+     data-pendiente="@ViewBag.MostrarConfirmacion"
+     data-tiene-error="@(TempData.Peek("Mensaje") != null ? "true" : "false")">
     <div class="contenedor @(ViewBag.MostrarModalBloqueo == true ? "contenedor-bloqueado" : "")">
 
         <div class="side">
@@ -76,6 +77,13 @@
                 <span>Método de pago</span>
                 <span>Confirmación</span>
             </div>
+
+            @if (TempData["Mensaje"] != null)
+            {
+                <div class="warning-box" id="mensajeErrorSolicitud" role="alert">
+                    <i class="fas fa-exclamation-triangle"></i> @TempData["Mensaje"]
+                </div>
+            }
 
             <form id="formSolicitarCredito" method="post" action="@Url.Action("RegistrarSolicitudCredito", "Login")">
                 @Html.AntiForgeryToken()

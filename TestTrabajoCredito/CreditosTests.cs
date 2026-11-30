@@ -1544,5 +1544,332 @@ namespace TestTrabajoCredito
 
             runner.VerificarTodosAprobados();
         }
+
+        [Fact]
+        public async Task ProbarValidacionDomTamperingRegistrarSolicitudCredito()
+        {
+            var runner = new EscenarioRunner(_output, "Corrección DOM Tampering en RegistrarSolicitudCredito");
+
+            static UsuarioContext crearContextoAislado()
+            {
+                var options = new DbContextOptionsBuilder<UsuarioContext>()
+                    .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                    .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
+                    .Options;
+                var context = new UsuarioContext(options);
+                context.Usuario.Add(new Usuario
+                {
+                    Id = 1,
+                    Nombre = "Rafael",
+                    Apellido = "Rosales",
+                    Dni = "72527818",
+                    Correo = "cliente.test@gmail.com",
+                    Celular = "981999121",
+                    Genero = "Masculino",
+                    Rol = "Cliente",
+                    EstadoActivo = true,
+                    clave = "$2a$12$eXampleHashCrediPlus2026SecureBcryptHashValuePadding60"
+                });
+                context.SaveChanges();
+                return context;
+            }
+
+            static bool baseDeDatosSinRegistros(UsuarioContext ctx) =>
+                !ctx.SOLICITUD_CREDITO.Any() &&
+                !ctx.PERFIL_FINANCIERO.Any() &&
+                !ctx.METODO_PAGO_SOLICITUD.Any() &&
+                !ctx.HISTORIAL_ESTADO.Any();
+
+            static bool solicitudRegistradaCompleta(UsuarioContext ctx, decimal montoEsperado, int plazoEsperado)
+            {
+                var sol = ctx.SOLICITUD_CREDITO.FirstOrDefault(s => s.Usuario_Id_Usuario == 1);
+                if (sol == null) return false;
+
+                bool datosSolicitudOk =
+                    sol.MontoSolicitado == montoEsperado &&
+                    sol.PlazoMeses == plazoEsperado &&
+                    sol.InteresEstimado == 10m &&
+                    sol.Estado == "Pendiente";
+
+                bool perfilOk = ctx.PERFIL_FINANCIERO.Any(p => p.SOLICITUD_CREDITO_Id_Solicitud == sol.Id_Solicitud);
+                bool metodoOk = ctx.METODO_PAGO_SOLICITUD.Any(m => m.SOLICITUD_CREDITO_Id_Solicitud == sol.Id_Solicitud);
+                bool historialOk = ctx.HISTORIAL_ESTADO.Any(h => h.SOLICITUD_CREDITO_Id_Solicitud == sol.Id_Solicitud && h.EstadoActual == "Pendiente");
+
+                return datosSolicitudOk && perfilOk && metodoOk && historialOk;
+            }
+
+            // 1. Montos válidos permitidos: S/ 1,000, S/ 1,500, S/ 15,000, S/ 50,000
+            decimal[] montosPermitidos = new[] { 1000m, 1500m, 15000m, 50000m };
+            foreach (decimal monto in montosPermitidos)
+            {
+                await runner.EvaluarAsync(
+                    nombreEscenario: $"Monto válido permitido: S/ {monto:N0}",
+                    datoEntrada: $"Monto: {monto}, Plazo: 24, motivoOtro: null",
+                    esperado: "Permitido: True, RegistroCompleto: True, Interes: 10, Confirmacion: true",
+                    accionAsync: async () =>
+                    {
+                        using var context = crearContextoAislado();
+                        var controller = CrearLoginController(context);
+
+                        var res = await controller.RegistrarSolicitudCredito(
+                            montoSolicitado: monto,
+                            plazoMeses: 24,
+                            ingresoMensual: 4500m,
+                            egresoMensual: 1200m,
+                            tieneOtrosCreditos: "No",
+                            motivoOtro: null,
+                            ocupacion: "Ingeniero",
+                            motivoPrestamo: "Negocio",
+                            metodoPago: "Transferencia bancaria",
+                            entidadPago: "BCP",
+                            numeroCuentaPago: "19112345678012",
+                            titularCuenta: "Rafael Rosales"
+                        );
+
+                        var redirect = Assert.IsType<RedirectToActionResult>(res);
+                        bool permitido = redirect.ActionName == "SolicitarCredito" && controller.TempData["Mensaje"] == null;
+                        bool registroCompleto = solicitudRegistradaCompleta(context, monto, 24);
+                        var sol = context.SOLICITUD_CREDITO.FirstOrDefault();
+                        string? confirmacion = controller.TempData["MostrarConfirmacion"]?.ToString();
+
+                        return $"Permitido: {permitido}, RegistroCompleto: {registroCompleto}, Interes: {sol?.InteresEstimado ?? 0m:0}, Confirmacion: {confirmacion}";
+                    });
+            }
+
+            // 2. Montos inválidos rechazados: S/ 500, S/ 1,250, S/ 15,001, S/ 15,000.50, S/ 49,999, S/ 50,500, S/ 100,000 y negativos
+            decimal[] montosRechazados = new[] { 500m, 1250m, 15001m, 15000.50m, 49999m, 50500m, 100000m, -1000m, -500m };
+            foreach (decimal monto in montosRechazados)
+            {
+                await runner.EvaluarAsync(
+                    nombreEscenario: $"Monto manipulado rechazado: S/ {monto}",
+                    datoEntrada: $"Monto: {monto}, Plazo: 24",
+                    esperado: "Rechazado: True, SinRegistrosBD: True, SinConfirmacion: True",
+                    accionAsync: async () =>
+                    {
+                        using var context = crearContextoAislado();
+                        var controller = CrearLoginController(context);
+
+                        var res = await controller.RegistrarSolicitudCredito(
+                            montoSolicitado: monto,
+                            plazoMeses: 24,
+                            ingresoMensual: 4500m,
+                            egresoMensual: 1200m,
+                            tieneOtrosCreditos: "No",
+                            motivoOtro: null,
+                            ocupacion: "Ingeniero",
+                            motivoPrestamo: "Negocio",
+                            metodoPago: "Transferencia bancaria",
+                            entidadPago: "BCP",
+                            numeroCuentaPago: "19112345678012",
+                            titularCuenta: "Rafael Rosales"
+                        );
+
+                        var redirect = Assert.IsType<RedirectToActionResult>(res);
+                        bool rechazado = redirect.ActionName == "SolicitarCredito" && controller.TempData["Mensaje"] != null;
+                        bool sinRegistros = baseDeDatosSinRegistros(context);
+                        bool sinConfirmacion = controller.TempData["MostrarConfirmacion"] == null;
+
+                        return $"Rechazado: {rechazado}, SinRegistrosBD: {sinRegistros}, SinConfirmacion: {sinConfirmacion}";
+                    });
+            }
+
+            // 3. Montos vacíos o no numéricos (fallo de enlace/ModelState en el navegador)
+            var entradasInvalidasMonto = new (string Etiqueta, string ValorCrudo, string ErrorModelo)[]
+            {
+                ("Monto vacío", "", "A value is required."),
+                ("Monto no numérico", "abc", "The value 'abc' is not valid for montoSolicitado.")
+            };
+
+            foreach (var (etiqueta, valorCrudo, errorModelo) in entradasInvalidasMonto)
+            {
+                await runner.EvaluarAsync(
+                    nombreEscenario: $"{etiqueta} rechazado por ModelState",
+                    datoEntrada: $"montoSolicitado='{valorCrudo}'",
+                    esperado: "Rechazado: True, SinRegistrosBD: True, SinConfirmacion: True",
+                    accionAsync: async () =>
+                    {
+                        using var context = crearContextoAislado();
+                        var controller = CrearLoginController(context);
+                        controller.ModelState.AddModelError("montoSolicitado", errorModelo);
+
+                        var res = await controller.RegistrarSolicitudCredito(
+                            montoSolicitado: 0m,
+                            plazoMeses: 24,
+                            ingresoMensual: 4500m,
+                            egresoMensual: 1200m,
+                            tieneOtrosCreditos: "No",
+                            motivoOtro: null,
+                            ocupacion: "Ingeniero",
+                            motivoPrestamo: "Negocio",
+                            metodoPago: "Transferencia bancaria",
+                            entidadPago: "BCP",
+                            numeroCuentaPago: "19112345678012",
+                            titularCuenta: "Rafael Rosales"
+                        );
+
+                        var redirect = Assert.IsType<RedirectToActionResult>(res);
+                        bool rechazado = redirect.ActionName == "SolicitarCredito" && controller.TempData["Mensaje"] != null;
+                        bool sinRegistros = baseDeDatosSinRegistros(context);
+                        bool sinConfirmacion = controller.TempData["MostrarConfirmacion"] == null;
+
+                        return $"Rechazado: {rechazado}, SinRegistrosBD: {sinRegistros}, SinConfirmacion: {sinConfirmacion}";
+                    });
+            }
+
+            // 4. Plazos no autorizados rechazados (lista blanca: 12, 18, 24, 30, 36, 48, 60, 72)
+            int[] plazosNoPermitidos = new[] { 0, -12, 6, 10, 15, 84 };
+            foreach (int plazo in plazosNoPermitidos)
+            {
+                await runner.EvaluarAsync(
+                    nombreEscenario: $"Plazo no autorizado rechazado: {plazo} meses",
+                    datoEntrada: $"Monto: 15000, Plazo: {plazo}",
+                    esperado: "Rechazado: True, SinRegistrosBD: True, SinConfirmacion: True",
+                    accionAsync: async () =>
+                    {
+                        using var context = crearContextoAislado();
+                        var controller = CrearLoginController(context);
+
+                        var res = await controller.RegistrarSolicitudCredito(
+                            montoSolicitado: 15000m,
+                            plazoMeses: plazo,
+                            ingresoMensual: 4500m,
+                            egresoMensual: 1200m,
+                            tieneOtrosCreditos: "No",
+                            motivoOtro: null,
+                            ocupacion: "Ingeniero",
+                            motivoPrestamo: "Negocio",
+                            metodoPago: "Transferencia bancaria",
+                            entidadPago: "BCP",
+                            numeroCuentaPago: "19112345678012",
+                            titularCuenta: "Rafael Rosales"
+                        );
+
+                        var redirect = Assert.IsType<RedirectToActionResult>(res);
+                        bool rechazado = redirect.ActionName == "SolicitarCredito" && controller.TempData["Mensaje"] != null;
+                        bool sinRegistros = baseDeDatosSinRegistros(context);
+                        bool sinConfirmacion = controller.TempData["MostrarConfirmacion"] == null;
+
+                        return $"Rechazado: {rechazado}, SinRegistrosBD: {sinRegistros}, SinConfirmacion: {sinConfirmacion}";
+                    });
+            }
+
+            // 5. Manipulación del interés desde el navegador no altera el 10% establecido por el servidor
+            await runner.EvaluarAsync(
+                nombreEscenario: "Manipulación del interés desde Form/DOM no altera el 10% del servidor",
+                datoEntrada: "Form con InteresEstimado=1, interesEstimado=0, interes=25 | Monto: 15000, Plazo: 36",
+                esperado: "Guardado: True, InteresServidor: 10.00",
+                accionAsync: async () =>
+                {
+                    using var context = crearContextoAislado();
+                    var controller = CrearLoginController(context);
+                    controller.HttpContext.Request.ContentType = "application/x-www-form-urlencoded";
+                    controller.HttpContext.Request.Form = new FormCollection(
+                        new Dictionary<string, Microsoft.Extensions.Primitives.StringValues>
+                        {
+                            { "InteresEstimado", "1" },
+                            { "interesEstimado", "0" },
+                            { "interes", "25" }
+                        });
+
+                    var res = await controller.RegistrarSolicitudCredito(
+                        montoSolicitado: 15000m,
+                        plazoMeses: 36,
+                        ingresoMensual: 5000m,
+                        egresoMensual: 1500m,
+                        tieneOtrosCreditos: "No",
+                        motivoOtro: null,
+                        ocupacion: "Ingeniero",
+                        motivoPrestamo: "Vivienda",
+                        metodoPago: "Yape",
+                        entidadPago: "Yape",
+                        numeroCuentaPago: "981999121",
+                        titularCuenta: "Rafael Rosales"
+                    );
+
+                    Assert.IsType<RedirectToActionResult>(res);
+                    var sol = context.SOLICITUD_CREDITO.FirstOrDefault();
+                    bool guardado = solicitudRegistradaCompleta(context, 15000m, 36);
+                    return $"Guardado: {guardado}, InteresServidor: {sol?.InteresEstimado ?? 0m:F2}";
+                });
+
+            // 6. GET SolicitarCredito no muestra confirmación de éxito cuando existe mensaje de error en TempData
+            runner.Evaluar(
+                nombreEscenario: "Vista SolicitarCredito no muestra confirmación de éxito cuando hay error de validación",
+                datoEntrada: "TempData[\"Mensaje\"] presente tras rechazo del backend",
+                esperado: "VistaOk: True, ConfirmacionOculta: True",
+                accion: () =>
+                {
+                    using var context = crearContextoAislado();
+                    context.SOLICITUD_CREDITO.Add(new SolicitudCredito
+                    {
+                        Id_Solicitud = 501,
+                        NumeroSolicitud = "0501",
+                        MontoSolicitado = 5000m,
+                        PlazoMeses = 12,
+                        InteresEstimado = 10m,
+                        FechaSolicitud = DateTime.UtcNow,
+                        Estado = "Pendiente",
+                        Usuario_Id_Usuario = 1
+                    });
+                    context.SaveChanges();
+
+                    var controller = CrearLoginController(context);
+                    controller.TempData["Mensaje"] = "El monto solicitado debe ser un monto entero en incrementos de S/ 500.";
+
+                    var res = controller.SolicitarCredito();
+                    var view = Assert.IsType<ViewResult>(res);
+                    bool confirmacionOculta = controller.ViewBag.MostrarConfirmacion != true;
+
+                    return $"VistaOk: {view != null}, ConfirmacionOculta: {confirmacionOculta}";
+                });
+
+            // 7. Listas blancas y compatibilidad en RegistrarSolicitudCredito
+            var casosWhitelistRechazados = new (string Nombre, string TieneOtros, string Motivo, string? MotivoOtro, string Metodo, string Entidad, string Cuenta)[]
+            {
+                ("Créditos activos manipulado", "Talvez", "Negocio", null, "Transferencia bancaria", "BCP", "19112345678012"),
+                ("Motivo préstamo manipulado", "No", "Cripto", null, "Transferencia bancaria", "BCP", "19112345678012"),
+                ("Motivo Otros excede 60 caracteres", "No", "Otros", new string('A', 61), "Transferencia bancaria", "BCP", "19112345678012"),
+                ("Método de pago fuera de lista blanca", "No", "Negocio", null, "PayPal", "BCP", "19112345678012"),
+                ("Entidad incompatible con Yape", "No", "Negocio", null, "Yape", "BBVA", "981999121"),
+                ("Entidad incompatible con Plin", "No", "Negocio", null, "Plin", "Yape", "981999121"),
+                ("Celular Yape inválido (no empieza con 9 o longitud != 9)", "No", "Negocio", null, "Yape", "Yape", "81234567"),
+                ("Cuenta bancaria con letras o longitud inválida", "No", "Negocio", null, "Transferencia bancaria", "BCP", "ABC-123")
+            };
+
+            foreach (var caso in casosWhitelistRechazados)
+            {
+                await runner.EvaluarAsync(
+                    nombreEscenario: $"Whitelist/Formato rechazado: {caso.Nombre}",
+                    datoEntrada: $"Otros={caso.TieneOtros}, Motivo={caso.Motivo}, Metodo={caso.Metodo}, Entidad={caso.Entidad}, Cuenta={caso.Cuenta}",
+                    esperado: "Rechazado: True, SinRegistrosBD: True",
+                    accionAsync: async () =>
+                    {
+                        using var context = crearContextoAislado();
+                        var controller = CrearLoginController(context);
+
+                        var res = await controller.RegistrarSolicitudCredito(
+                            montoSolicitado: 15000m,
+                            plazoMeses: 24,
+                            ingresoMensual: 4500m,
+                            egresoMensual: 1200m,
+                            tieneOtrosCreditos: caso.TieneOtros,
+                            motivoOtro: caso.MotivoOtro,
+                            ocupacion: "Ingeniero",
+                            motivoPrestamo: caso.Motivo,
+                            metodoPago: caso.Metodo,
+                            entidadPago: caso.Entidad,
+                            numeroCuentaPago: caso.Cuenta,
+                            titularCuenta: "Rafael Rosales"
+                        );
+
+                        var redirect = Assert.IsType<RedirectToActionResult>(res);
+                        bool rechazado = redirect.ActionName == "SolicitarCredito" && controller.TempData["Mensaje"] != null;
+                        bool sinRegistros = baseDeDatosSinRegistros(context);
+                        return $"Rechazado: {rechazado}, SinRegistrosBD: {sinRegistros}";
+                    });
+            }
+
+            runner.VerificarTodosAprobados();
+        }
     }
 }

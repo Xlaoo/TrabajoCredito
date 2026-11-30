@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 using prestamoscreditos.Models;
@@ -4011,7 +4012,7 @@ namespace trabajo.Controllers
                     TempData["Mensaje"] = "No puedes solicitar un nuevo préstamo porque tienes una solicitud de cancelación pendiente de evaluación. Espera la decisión del analista.";
                     return RedirectToAction("MisSolicitudes");
                 }
-                else if (solicitud.Estado == "Pendiente")
+                else if (solicitud.Estado == "Pendiente" && TempData.Peek("Mensaje") == null)
                 {
                     ViewBag.MostrarConfirmacion = true;
                 }
@@ -4042,12 +4043,12 @@ namespace trabajo.Controllers
         [Authorize(Roles = "Cliente")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RegistrarSolicitudCredito(
-            decimal montoSolicitado,
-            int plazoMeses,
-            decimal ingresoMensual,
-            decimal egresoMensual,
+            [BindRequired] decimal montoSolicitado,
+            [BindRequired] int plazoMeses,
+            [BindRequired] decimal ingresoMensual,
+            [BindRequired] decimal egresoMensual,
             string tieneOtrosCreditos,
-            string motivoOtro,
+            string? motivoOtro,
             string ocupacion,
             string motivoPrestamo,
             string metodoPago,
@@ -4068,51 +4069,177 @@ namespace trabajo.Controllers
             // ==========================================
             // BLINDAJE CONTRA MANIPULACIÓN DEL DOM (VALIDACIÓN SERVER-SIDE)
             // ==========================================
+            IActionResult RechazarSolicitud(string mensaje)
+            {
+                TempData.Remove("MostrarConfirmacion");
+                TempData["Mensaje"] = mensaje;
+                return RedirectToAction("SolicitarCredito");
+            }
 
-            // 1. Monto solicitado: mínimo S/ 1,000 - máximo S/ 50,000
+            if (!ModelState.IsValid)
+            {
+                if (ModelState.TryGetValue("montoSolicitado", out var montoEntry) && montoEntry.Errors.Count > 0)
+                {
+                    return RechazarSolicitud("El monto solicitado debe ser un número entero válido entre S/ 1,000 y S/ 50,000 en incrementos de S/ 500.");
+                }
+
+                if (ModelState.TryGetValue("plazoMeses", out var plazoEntry) && plazoEntry.Errors.Count > 0)
+                {
+                    return RechazarSolicitud("El plazo seleccionado no es válido según las políticas de crédito.");
+                }
+
+                if ((ModelState.TryGetValue("ingresoMensual", out var ingEntry) && ingEntry.Errors.Count > 0) ||
+                    (ModelState.TryGetValue("egresoMensual", out var egrEntry) && egrEntry.Errors.Count > 0))
+                {
+                    return RechazarSolicitud("El ingreso y egreso mensual deben ser valores numéricos válidos.");
+                }
+
+                return RechazarSolicitud("Los datos enviados en la solicitud no son válidos. Verifica los campos obligatorios.");
+            }
+
+            // 1. Monto solicitado: mínimo S/ 1,000 - máximo S/ 50,000, entero e incrementos de S/ 500
             const decimal MONTO_MINIMO = 1000m;
             const decimal MONTO_MAXIMO = 50000m;
+            const decimal INCREMENTO_MONTO = 500m;
+            const decimal INTERES_ESTIMADO_SERVIDOR = 10m;
+
             if (montoSolicitado < MONTO_MINIMO || montoSolicitado > MONTO_MAXIMO)
             {
-                TempData["Mensaje"] = $"El monto solicitado debe estar entre S/ {MONTO_MINIMO:N0} y S/ {MONTO_MAXIMO:N0}.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud($"El monto solicitado debe estar entre S/ {MONTO_MINIMO:N0} y S/ {MONTO_MAXIMO:N0}.");
+            }
+
+            if (decimal.Truncate(montoSolicitado) != montoSolicitado || montoSolicitado % INCREMENTO_MONTO != 0m)
+            {
+                return RechazarSolicitud($"El monto solicitado debe ser un monto entero en incrementos de S/ {INCREMENTO_MONTO:N0}.");
             }
 
             // 2. Plazos en meses permitidos: 12, 18, 24, 30, 36, 48, 60, 72 meses
             int[] plazosPermitidos = new[] { 12, 18, 24, 30, 36, 48, 60, 72 };
             if (!plazosPermitidos.Contains(plazoMeses))
             {
-                TempData["Mensaje"] = "El plazo seleccionado no es válido según las políticas de crédito.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud("El plazo seleccionado no es válido según las políticas de crédito.");
             }
 
             // 3. Ingreso mensual mayor que cero
             if (ingresoMensual <= 0)
             {
-                TempData["Mensaje"] = "El ingreso mensual debe ser mayor a cero.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud("El ingreso mensual debe ser mayor a cero.");
             }
 
             // 4. Egreso mensual igual o mayor que cero
             if (egresoMensual < 0)
             {
-                TempData["Mensaje"] = "El egreso mensual no puede ser un valor negativo.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud("El egreso mensual no puede ser un valor negativo.");
             }
 
             // 5. Ingreso mensual superior al egreso mensual
             if (ingresoMensual <= egresoMensual)
             {
-                TempData["Mensaje"] = "El ingreso mensual debe ser estrictamente superior al egreso mensual.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud("El ingreso mensual debe ser estrictamente superior al egreso mensual.");
             }
 
-            // 6. Campos obligatorios del método de pago
+            // 6. Listas blancas, longitudes y formatos de perfil financiero
+            string otrosCreditosNorm = (tieneOtrosCreditos ?? string.Empty).Trim();
+            if (!string.Equals(otrosCreditosNorm, "Si", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(otrosCreditosNorm, "No", StringComparison.OrdinalIgnoreCase))
+            {
+                return RechazarSolicitud("La opción seleccionada para créditos activos no es válida.");
+            }
+            bool tieneOtrosCreditosBool = string.Equals(otrosCreditosNorm, "Si", StringComparison.OrdinalIgnoreCase);
+
+            string ocupacionLimpia = (ocupacion ?? string.Empty).Trim();
+            string motivoLimpio = (motivoPrestamo ?? string.Empty).Trim();
+            string? motivoOtroLimpio = motivoOtro?.Trim();
+
+            var motivosPermitidos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Estudios", "Estudios" },
+                { "Negocio", "Negocio" },
+                { "Salud", "Salud" },
+                { "Vivienda", "Vivienda" },
+                { "Emergencia", "Emergencia" },
+                { "Compra personal", "Compra personal" },
+                { "Otros", "Otros" }
+            };
+
+            if (string.IsNullOrWhiteSpace(ocupacionLimpia) || ocupacionLimpia.Length > 100)
+            {
+                return RechazarSolicitud("Debes ingresar una ocupación válida (máximo 100 caracteres).");
+            }
+
+            if (!motivosPermitidos.TryGetValue(motivoLimpio, out string? motivoNormalizado))
+            {
+                return RechazarSolicitud("El motivo del préstamo seleccionado no es válido.");
+            }
+
+            if (motivoNormalizado == "Otros")
+            {
+                if (string.IsNullOrWhiteSpace(motivoOtroLimpio))
+                {
+                    return RechazarSolicitud("Debes especificar el motivo del préstamo.");
+                }
+
+                if (motivoOtroLimpio.Length > 60)
+                {
+                    return RechazarSolicitud("El motivo del préstamo no debe exceder los 60 caracteres.");
+                }
+            }
+
+            // 7. Campos obligatorios, lista blanca y compatibilidad de método, entidad y número de cuenta
             if (string.IsNullOrWhiteSpace(metodoPago) || string.IsNullOrWhiteSpace(entidadPago) ||
                 string.IsNullOrWhiteSpace(numeroCuentaPago) || string.IsNullOrWhiteSpace(titularCuenta))
             {
-                TempData["Mensaje"] = "Todos los campos de la cuenta y método de pago son obligatorios.";
-                return RedirectToAction("SolicitarCredito");
+                return RechazarSolicitud("Todos los campos de la cuenta y método de pago son obligatorios.");
+            }
+
+            string metodoLimpio = metodoPago.Trim();
+            string entidadLimpia = entidadPago.Trim();
+            string numeroCuentaLimpio = numeroCuentaPago.Trim();
+            string titularLimpio = titularCuenta.Trim();
+
+            if (titularLimpio.Length > 100)
+            {
+                return RechazarSolicitud("El nombre del titular no debe exceder los 100 caracteres.");
+            }
+
+            var entidadesPorMetodo = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Transferencia bancaria", new[] { "BCP", "Interbank", "BBVA", "Scotiabank", "Caja Arequipa" } },
+                { "Yape", new[] { "Yape", "BCP" } },
+                { "Plin", new[] { "Plin", "Interbank", "BBVA", "Scotiabank", "Caja Arequipa" } }
+            };
+
+            string? metodoNormalizado = entidadesPorMetodo.Keys
+                .FirstOrDefault(k => string.Equals(k, metodoLimpio, StringComparison.OrdinalIgnoreCase));
+
+            if (metodoNormalizado == null)
+            {
+                return RechazarSolicitud("El método de pago seleccionado no está permitido.");
+            }
+
+            string? entidadNormalizada = entidadesPorMetodo[metodoNormalizado]
+                .FirstOrDefault(e => string.Equals(e, entidadLimpia, StringComparison.OrdinalIgnoreCase));
+
+            if (entidadNormalizada == null)
+            {
+                return RechazarSolicitud("La entidad seleccionada no es compatible con el método de pago.");
+            }
+
+            if (metodoNormalizado == "Transferencia bancaria")
+            {
+                int totalDigitos = numeroCuentaLimpio.Count(char.IsDigit);
+                if (numeroCuentaLimpio.Length > 20 || !Regex.IsMatch(numeroCuentaLimpio, @"^[0-9-]+$") ||
+                    totalDigitos < 10 || totalDigitos > 20)
+                {
+                    return RechazarSolicitud("El número de cuenta o CCI debe contener entre 10 y 20 dígitos.");
+                }
+            }
+            else
+            {
+                if (!Regex.IsMatch(numeroCuentaLimpio, @"^9\d{8}$"))
+                {
+                    return RechazarSolicitud($"El número de celular para {metodoNormalizado} debe tener 9 dígitos y empezar con 9.");
+                }
             }
 
             var semaforo = _solicitudLocks.GetOrAdd(usuario.Id, _ => new SemaphoreSlim(1, 1));
@@ -4150,6 +4277,7 @@ namespace trabajo.Controllers
                             bool tieneCancelacionPendiente = await _Context.SOLICITUD_CREDITO
                                 .AnyAsync(x => x.Usuario_Id_Usuario == usuario.Id && x.Estado == "Pendiente cancelación");
 
+                            TempData.Remove("MostrarConfirmacion");
                             TempData["Mensaje"] = tieneCancelacionPendiente
                                 ? "No puedes solicitar un nuevo préstamo porque tienes una solicitud de cancelación pendiente de evaluación. Espera la decisión del analista."
                                 : "Ya tienes una solicitud pendiente, aprobada o rechazada. Primero debes finalizarla o borrarla.";
@@ -4167,7 +4295,7 @@ namespace trabajo.Controllers
                             NumeroSolicitud = nuevoNumeroSolicitud,
                             MontoSolicitado = montoSolicitado,
                             PlazoMeses = plazoMeses,
-                            InteresEstimado = 10,
+                            InteresEstimado = INTERES_ESTIMADO_SERVIDOR,
                             FechaSolicitud = DateTime.UtcNow,
                             Estado = "Pendiente",
                             Usuario_Id_Usuario = usuario.Id
@@ -4178,10 +4306,10 @@ namespace trabajo.Controllers
 
                         var metodo = new MetodoPagoSolicitud
                         {
-                            MetodoPago = metodoPago,
-                            EntidadPago = entidadPago,
-                            NumeroCuentaPago = numeroCuentaPago,
-                            TitularCuenta = titularCuenta,
+                            MetodoPago = metodoNormalizado,
+                            EntidadPago = entidadNormalizada,
+                            NumeroCuentaPago = numeroCuentaLimpio,
+                            TitularCuenta = titularLimpio,
                             SOLICITUD_CREDITO_Id_Solicitud = solicitud.Id_Solicitud
                         };
 
@@ -4191,9 +4319,9 @@ namespace trabajo.Controllers
                         {
                             IngresoMensual = ingresoMensual,
                             EgresoMensual = egresoMensual,
-                            OtrosCreditos = tieneOtrosCreditos == "Si",
-                            MotivoPrestamo = motivoPrestamo == "Otros" ? motivoOtro : motivoPrestamo,
-                            Ocupacion = ocupacion,
+                            OtrosCreditos = tieneOtrosCreditosBool,
+                            MotivoPrestamo = motivoNormalizado == "Otros" ? motivoOtroLimpio! : motivoNormalizado,
+                            Ocupacion = ocupacionLimpia,
                             NivelRiesgo = null,
                             FechaRegistro = DateTime.UtcNow,
                             SOLICITUD_CREDITO_Id_Solicitud = solicitud.Id_Solicitud
